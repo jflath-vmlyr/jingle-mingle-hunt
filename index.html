@@ -1,0 +1,2345 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Jingle &amp; Mingle • Couples Progressive Dinner Scavenger Hunt</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,600;0,9..144,700;1,9..144,600&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            evergreen: '#14281d',
+            pine: '#1f3b2c',
+            crimson: '#b91c1c',
+            gold: '#d99b26',
+            cream: '#fbf8f1',
+            parchment: '#f3ede0',
+            sand: '#e5dcc8'
+          },
+          fontFamily: {
+            serif: ['Fraunces', 'Georgia', 'serif'],
+            sans: ['Inter', 'system-ui', 'sans-serif']
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    /* Smooth compact sticky header when scrolling on mobile and desktop */
+    #mainHeader.header-compact .header-inner {
+      padding-top: 0.5rem;
+      padding-bottom: 0.5rem;
+    }
+    #mainHeader.header-compact .header-logo {
+      width: 2.25rem;
+      height: 2.25rem;
+      border-radius: 0.75rem;
+      font-size: 1rem;
+    }
+    #mainHeader.header-compact .header-title {
+      font-size: 1.125rem;
+      line-height: 1.3;
+    }
+    #mainHeader.header-compact .header-subtitle {
+      display: none;
+    }
+    #mainHeader.header-compact .header-refresh-btn {
+      padding-top: 0.375rem;
+      padding-bottom: 0.375rem;
+      padding-left: 0.625rem;
+      padding-right: 0.625rem;
+    }
+    /* Keep submitted photo thumbnails static, cropped cleanly, and non-skewing on iOS Safari */
+    .hunt-thumb-box {
+      height: 5.5rem;
+      width: 100%;
+      overflow: hidden;
+      flex-shrink: 0;
+      contain: layout paint;
+    }
+    .hunt-thumb-img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      object-position: center;
+      display: block;
+      transform: translateZ(0);
+    }
+  </style>
+</head>
+<body class="bg-cream text-evergreen font-sans antialiased min-h-screen flex flex-col selection:bg-gold/30">
+
+  <!-- Top Navigation & Live Status Header -->
+  <header id="mainHeader" class="bg-evergreen text-cream border-b-2 border-gold/40 sticky top-0 z-30 shadow-lg transition-all duration-200">
+    <div class="header-inner max-w-6xl mx-auto px-4 sm:px-6 py-4 flex items-center justify-between gap-3 transition-all duration-200">
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="header-logo w-11 h-11 rounded-2xl bg-gradient-to-br from-crimson to-red-900 border border-gold/40 text-cream flex items-center justify-center shadow-md shrink-0 text-xl transition-all duration-200">
+          🎄
+        </div>
+        <div class="min-w-0">
+          <div class="flex items-center gap-2 flex-wrap">
+            <h1 class="header-title font-serif text-xl sm:text-2xl font-bold tracking-tight text-cream truncate transition-all duration-200">Jingle &amp; Mingle</h1>
+            <span id="cloudStatusBadge" class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-amber-500/20 text-amber-200 border border-amber-400/30 shrink-0">
+              <span id="cloudStatusDot" class="w-1.5 h-1.5 rounded-full bg-amber-300"></span>
+              <span id="cloudStatusText">Connecting…</span>
+            </span>
+          </div>
+          <p class="header-subtitle text-xs text-stone-300 mt-0.5 truncate">Saturday, Dec 19, 2026 • Eat, Drink, Hop, Repeat • Couples Scavenger Hunt</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2 shrink-0">
+        <button type="button" onclick="syncFromCloud(true)" class="header-refresh-btn px-3.5 py-2 rounded-xl bg-pine hover:bg-pine/80 text-cream text-xs font-semibold border border-gold/25 transition flex items-center gap-1.5 shadow-xs">
+          <svg class="w-3.5 h-3.5 text-gold shrink-0" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+          </svg>
+          <span>Refresh</span>
+        </button>
+        <button type="button" id="hostLogoutBtn" onclick="logoutHostSession()" class="hidden px-3.5 py-2 rounded-xl bg-crimson hover:bg-red-700 text-cream text-xs font-semibold border border-white/15 transition shadow-xs">
+          Log Out
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <main class="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-9">
+
+    <!-- Couple Sign-In Hero Card (Shown when no couple or host sentinel is active) -->
+    <section id="signInSection" class="max-w-xl mx-auto my-2 sm:my-8">
+      <div class="bg-white rounded-3xl shadow-md border border-sand overflow-hidden">
+        <div class="bg-evergreen text-cream px-6 sm:px-8 py-6 border-b-2 border-gold/40">
+          <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-gold/20 text-gold text-[11px] font-bold uppercase tracking-widest mb-3">
+            <span>🥂 3:45 PM Kickoff • 6 Neighborhood Stops</span>
+          </div>
+          <h2 class="font-serif text-2xl sm:text-3xl font-bold text-cream leading-tight">
+            The Progressive Dinner Scavenger Hunt
+          </h2>
+          <p class="text-xs sm:text-sm text-stone-300 mt-2 leading-relaxed">
+            Team up across six festive homes, spot hidden holiday treasures in plain sight, and submit photo or text proof on your shared 15-square hunt board.
+          </p>
+        </div>
+
+        <div class="p-6 sm:p-8">
+          <form onsubmit="event.preventDefault(); handleNewTeamSignIn();" class="space-y-4">
+            <div>
+              <label for="newTeamNameInput" class="block text-xs font-bold uppercase tracking-wider text-evergreen mb-2">
+                Enter Your Couple / Team Name
+              </label>
+              <input
+                id="newTeamNameInput"
+                type="text"
+                required
+                maxlength="48"
+                placeholder="e.g., Alex & Sam"
+                class="w-full px-4 py-3.5 rounded-2xl bg-cream border-2 border-sand text-evergreen placeholder:text-stone-400 focus:outline-none focus:ring-2 focus:ring-gold/50 focus:border-crimson text-base font-medium"
+              />
+            </div>
+            <button
+              type="submit"
+              class="w-full py-3.5 px-5 rounded-2xl bg-crimson hover:bg-red-800 text-cream font-semibold text-sm sm:text-base shadow-md transition active:scale-[0.99] flex items-center justify-center gap-2"
+            >
+              <span>Unlock Your Couple Hunt Card</span>
+              <span>→</span>
+            </button>
+          </form>
+
+          <div class="mt-6 pt-5 border-t border-sand/80 grid grid-cols-3 gap-2 text-center text-xs">
+            <div class="bg-parchment/70 rounded-2xl p-2.5 border border-sand/60">
+              <div class="font-serif font-bold text-evergreen text-sm">5 Stops</div>
+              <div class="text-[11px] text-stone-500">3 Clues Each</div>
+            </div>
+            <div class="bg-parchment/70 rounded-2xl p-2.5 border border-sand/60">
+              <div class="font-serif font-bold text-crimson text-sm">Photo &amp; Text</div>
+              <div class="text-[11px] text-stone-500">Eyes Only</div>
+            </div>
+            <div class="bg-parchment/70 rounded-2xl p-2.5 border border-sand/60">
+              <div class="font-serif font-bold text-amber-700 text-sm">8:30 PM</div>
+              <div class="text-[11px] text-stone-500">Finale Crowning</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Active Couple Player View -->
+    <section id="playerSection" class="hidden space-y-6">
+      <!-- Couple Status Header Card -->
+      <div class="bg-white rounded-3xl border border-sand p-5 sm:p-7 shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-5 relative overflow-hidden">
+        <div class="absolute top-0 left-0 w-1.5 h-full bg-crimson"></div>
+        <div class="pl-2">
+          <div class="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-crimson mb-1">
+            <span>🎁 Active Couple Card</span>
+            <span class="text-stone-300">•</span>
+            <span class="text-stone-500">Saved on This Device</span>
+          </div>
+          <h2 id="activeTeamTitle" class="font-serif text-2xl sm:text-3xl font-bold text-evergreen">—</h2>
+          <p id="activeTeamSubtitle" class="text-xs sm:text-sm text-stone-600 mt-1">
+            Tap any clue square to submit photo or text proof &amp; check it off across Stops 1–5.
+          </p>
+        </div>
+
+        <div class="flex items-center gap-4 sm:gap-6 bg-parchment px-5 py-4 rounded-2xl border border-sand shrink-0">
+          <div class="text-center">
+            <div class="font-serif text-2xl sm:text-3xl font-bold text-evergreen"><span id="playerFoundCount">0</span><span class="text-sm font-sans text-stone-400">/15</span></div>
+            <div class="text-[11px] font-bold uppercase tracking-wider text-stone-500 mt-0.5">Finds</div>
+          </div>
+          <div class="h-9 w-px bg-sand"></div>
+          <div class="text-center">
+            <div id="playerVerifiedCount" class="font-serif text-2xl sm:text-3xl font-bold text-emerald-700">0</div>
+            <div class="text-[11px] font-bold uppercase tracking-wider text-stone-500 mt-0.5">Verified</div>
+          </div>
+          <div class="h-9 w-px bg-sand"></div>
+          <div class="text-center">
+            <div id="playerLinesCount" class="font-serif text-2xl sm:text-3xl font-bold text-crimson">0</div>
+            <div class="text-[11px] font-bold uppercase tracking-wider text-stone-500 mt-0.5">Lines</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Player Sub-Navigation & View Toggle -->
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div class="inline-flex p-1.5 rounded-2xl bg-parchment border border-sand gap-1 shadow-2xs">
+          <button type="button" id="tabBtnBoard" onclick="switchPlayerTab('board')" class="px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-evergreen text-cream shadow-sm transition">
+            Hunt Card (15 Clues)
+          </button>
+          <button type="button" id="tabBtnStops" onclick="switchPlayerTab('stops')" class="px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold text-stone-700 hover:text-evergreen transition">
+            Tour Stops (6)
+          </button>
+          <button type="button" id="tabBtnRules" onclick="switchPlayerTab('rules')" class="px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold text-stone-700 hover:text-evergreen transition">
+            House Rules &amp; Scoring
+          </button>
+        </div>
+
+        <div id="boardLayoutToggleWrap" class="inline-flex p-1 rounded-xl bg-white border border-sand text-xs shadow-2xs">
+          <button type="button" id="layoutBtnGrid" onclick="setBoardLayout('grid')" class="px-3.5 py-1.5 rounded-lg font-semibold bg-evergreen text-cream transition">
+            5×3 Hunt Grid
+          </button>
+          <button type="button" id="layoutBtnList" onclick="setBoardLayout('list')" class="px-3.5 py-1.5 rounded-lg font-semibold text-stone-600 hover:text-evergreen transition">
+            Stop-by-Stop
+          </button>
+        </div>
+      </div>
+
+      <!-- Tab 1: Hunt Card -->
+      <div id="playerTabBoard" class="space-y-4">
+        <div id="desktopStopHeaders" class="hidden lg:grid lg:grid-cols-5 gap-3.5">
+          <div class="bg-evergreen text-cream rounded-2xl px-3.5 py-2.5 border border-gold/30 text-center">
+            <div class="text-[10px] font-bold uppercase tracking-widest text-gold">Stop 1 • 3:45 PM</div>
+            <div class="font-serif text-sm font-bold">Welcome Drinks</div>
+            <div class="text-[11px] text-stone-300">Flath Home</div>
+          </div>
+          <div class="bg-evergreen text-cream rounded-2xl px-3.5 py-2.5 border border-gold/30 text-center">
+            <div class="text-[10px] font-bold uppercase tracking-widest text-gold">Stop 2 • 4:30 PM</div>
+            <div class="font-serif text-sm font-bold">Appetizers</div>
+            <div class="text-[11px] text-stone-300">Hammond Home</div>
+          </div>
+          <div class="bg-evergreen text-cream rounded-2xl px-3.5 py-2.5 border border-gold/30 text-center">
+            <div class="text-[10px] font-bold uppercase tracking-widest text-gold">Stop 3 • 5:30 PM</div>
+            <div class="font-serif text-sm font-bold">Soup or Salad</div>
+            <div class="text-[11px] text-stone-300">Lasswell Home</div>
+          </div>
+          <div class="bg-evergreen text-cream rounded-2xl px-3.5 py-2.5 border border-gold/30 text-center">
+            <div class="text-[10px] font-bold uppercase tracking-widest text-gold">Stop 4 • 6:30 PM</div>
+            <div class="font-serif text-sm font-bold">Savory Stop</div>
+            <div class="text-[11px] text-stone-300">Tanner Home</div>
+          </div>
+          <div class="bg-evergreen text-cream rounded-2xl px-3.5 py-2.5 border border-gold/30 text-center">
+            <div class="text-[10px] font-bold uppercase tracking-widest text-gold">Stop 5 • 7:30 PM</div>
+            <div class="font-serif text-sm font-bold">Dessert</div>
+            <div class="text-[11px] text-stone-300">Raymond Home</div>
+          </div>
+        </div>
+
+        <div id="huntGridContainer" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5"></div>
+      </div>
+
+      <!-- Tab 2: Tour Stops -->
+      <div id="playerTabStops" class="hidden grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+
+      <!-- Tab 3: Rules & Scoring -->
+      <div id="playerTabRules" class="hidden space-y-5">
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+          <div class="bg-white rounded-3xl border border-sand p-6 space-y-3 shadow-2xs">
+            <div class="flex items-center gap-2.5">
+              <span class="w-8 h-8 rounded-full bg-emerald-100 text-emerald-800 flex items-center justify-center font-bold text-sm">✓</span>
+              <h3 class="font-serif text-xl font-bold text-evergreen">Fair Play Guidelines</h3>
+            </div>
+            <ul class="space-y-2.5 text-sm text-stone-700">
+              <li><strong class="text-evergreen">Eyes Only:</strong> All scavenger items are visible in plain sight in public entertaining areas.</li>
+              <li><strong class="text-evergreen">Proof Required:</strong> Submit a clear photo or written answer on each hunt square as prompted.</li>
+              <li><strong class="text-evergreen">Host Verification:</strong> Each stop's host approves finds from their home, with final crowning at the 8:30 PM Hot Cocoa &amp; Nightcap Finale.</li>
+            </ul>
+          </div>
+          <div class="bg-white rounded-3xl border border-sand p-6 space-y-3 shadow-2xs">
+            <div class="flex items-center gap-2.5">
+              <span class="w-8 h-8 rounded-full bg-red-100 text-crimson flex items-center justify-center font-bold text-sm">✕</span>
+              <h3 class="font-serif text-xl font-bold text-crimson">Strictly Off-Limits</h3>
+            </div>
+            <ul class="space-y-2.5 text-sm text-stone-700">
+              <li><strong class="text-evergreen">No Snooping:</strong> Never open drawers, closets, cabinets, or closed rooms.</li>
+              <li><strong class="text-evergreen">Hands Off:</strong> Do not move furniture, ornaments, or holiday displays.</li>
+              <li><strong class="text-evergreen">Stay in Entertaining Spaces:</strong> Respect private areas of every host home.</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div class="bg-parchment rounded-3xl border border-sand p-5">
+            <div class="text-xs font-bold uppercase tracking-wider text-crimson mb-1">Line Bonus</div>
+            <h4 class="font-serif text-lg font-bold text-evergreen mb-1">Column or Row</h4>
+            <p class="text-xs text-stone-600">Complete any 3-square Stop Column or any 5-square Horizontal Row of verified finds.</p>
+          </div>
+          <div class="bg-parchment rounded-3xl border border-sand p-5">
+            <div class="text-xs font-bold uppercase tracking-wider text-amber-700 mb-1">Grand Prize</div>
+            <h4 class="font-serif text-lg font-bold text-evergreen mb-1">Blackout Champion</h4>
+            <p class="text-xs text-stone-600">Most total verified squares found across all stops by the 8:30 PM Finale at Flath Home.</p>
+          </div>
+          <div class="bg-parchment rounded-3xl border border-sand p-5">
+            <div class="text-xs font-bold uppercase tracking-wider text-evergreen mb-1">Tiebreaker</div>
+            <h4 class="font-serif text-lg font-bold text-evergreen mb-1">Most Festive Photo</h4>
+            <p class="text-xs text-stone-600">Best festive couple photo proof breaks any tie for the crown!</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Host / Stop-Sentinel Verification Dashboard -->
+    <section id="hostSection" class="hidden space-y-6">
+      <div class="bg-evergreen text-cream rounded-3xl p-6 sm:p-7 shadow-md border border-gold/30 flex flex-col lg:flex-row lg:items-center justify-between gap-5">
+        <div>
+          <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-gold/20 text-gold text-xs font-bold uppercase tracking-wider mb-2">
+            <span id="hostRoleBadge">Master Host Verification Dashboard</span>
+          </div>
+          <h2 id="hostDashboardTitle" class="font-serif text-2xl sm:text-3xl font-bold">All Stops • Live Photo Verification</h2>
+          <p id="hostDashboardSubtitle" class="text-xs sm:text-sm text-stone-300 mt-1">
+            Approve or flag couple photo submissions in real time. Updates sync automatically to every couple's card.
+          </p>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2.5">
+          <button type="button" id="editCluesBtn" onclick="openClueEditorModal()" class="px-4 py-2.5 rounded-xl bg-pine hover:bg-pine/80 text-cream text-xs font-semibold border border-white/15 transition">
+            Edit 15 Clues
+          </button>
+          <button type="button" id="cloudSetupBtn" onclick="openSupabaseModal()" class="px-4 py-2.5 rounded-xl bg-gold text-evergreen hover:bg-amber-400 text-xs font-bold transition shadow-xs">
+            Cloud &amp; SQL Setup
+          </button>
+        </div>
+      </div>
+
+      <!-- Summary KPI Strip -->
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-3.5">
+        <div class="bg-white rounded-2xl border border-sand p-4 shadow-2xs">
+          <div class="text-xs font-bold uppercase tracking-wider text-stone-500">Total Couples</div>
+          <div id="hostStatTeams" class="font-serif text-2xl font-bold text-evergreen mt-1">0</div>
+        </div>
+        <div class="bg-white rounded-2xl border border-sand p-4 shadow-2xs">
+          <div class="text-xs font-bold uppercase tracking-wider text-amber-700">Pending Review</div>
+          <div id="hostStatPending" class="font-serif text-2xl font-bold text-amber-600 mt-1">0</div>
+        </div>
+        <div class="bg-white rounded-2xl border border-sand p-4 shadow-2xs">
+          <div class="text-xs font-bold uppercase tracking-wider text-emerald-700">Verified Finds</div>
+          <div id="hostStatVerified" class="font-serif text-2xl font-bold text-emerald-700 mt-1">0</div>
+        </div>
+        <div class="bg-white rounded-2xl border border-sand p-4 shadow-2xs">
+          <div class="text-xs font-bold uppercase tracking-wider text-crimson">Flagged / Rejected</div>
+          <div id="hostStatRejected" class="font-serif text-2xl font-bold text-crimson mt-1">0</div>
+        </div>
+      </div>
+
+      <!-- Filter Bar -->
+      <div class="bg-white rounded-2xl border border-sand p-4 flex flex-wrap items-center justify-between gap-3 shadow-2xs">
+        <div class="flex flex-wrap items-center gap-2">
+          <button type="button" onclick="setHostStatusFilter('all')" id="filterStatusAll" class="px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-evergreen text-cream">All</button>
+          <button type="button" onclick="setHostStatusFilter('pending')" id="filterStatusPending" class="px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-parchment text-stone-700">Pending</button>
+          <button type="button" onclick="setHostStatusFilter('verified')" id="filterStatusVerified" class="px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-parchment text-stone-700">Verified</button>
+          <button type="button" onclick="setHostStatusFilter('rejected')" id="filterStatusRejected" class="px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-parchment text-stone-700">Rejected</button>
+        </div>
+
+        <div id="hostStopFilterWrap" class="flex items-center gap-2">
+          <label for="hostStopFilterSelect" class="text-xs font-semibold text-stone-500">Stop:</label>
+          <select id="hostStopFilterSelect" onchange="setHostStopFilter(this.value)" class="px-3 py-1.5 rounded-xl bg-cream border border-sand text-xs font-semibold text-evergreen">
+            <option value="all">All Stops (1–5)</option>
+            <option value="0">Stop 1 • Welcome Drinks</option>
+            <option value="1">Stop 2 • Appetizers</option>
+            <option value="2">Stop 3 • Soup or Salad</option>
+            <option value="3">Stop 4 • Savory Stop</option>
+            <option value="4">Stop 5 • Dessert</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Leaderboard Strip (Master Host Only) -->
+      <div id="hostLeaderboardCard" class="bg-white rounded-3xl border border-sand p-5 shadow-2xs">
+        <h3 class="font-serif text-lg font-bold text-evergreen mb-3">🏆 Live Couple Standings</h3>
+        <div id="hostLeaderboardList" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3"></div>
+      </div>
+
+      <!-- Submissions Review Feed -->
+      <div id="hostSubmissionsFeed" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+    </section>
+
+  </main>
+
+  <!-- Footer -->
+  <footer class="bg-parchment border-t border-sand py-4 px-4 sm:px-6 text-xs text-stone-500">
+    <div class="max-w-6xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2 text-center sm:text-left">
+      <div id="buildTimestampLabel" class="font-mono text-[11px] text-stone-500">
+        Built: Dec 13, 2026, 03:46 PM CST
+      </div>
+      <div>
+        Jingle &amp; Mingle Progressive Dinner • Kickoff 3:45 PM at Flath Home • Finale 8:30 PM
+      </div>
+    </div>
+  </footer>
+
+  <!-- Photo / Text Submission Modal -->
+  <div id="findModal" class="hidden fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-md w-full max-h-[92vh] flex flex-col border border-sand shadow-xl overflow-hidden">
+      <div class="bg-evergreen text-cream px-6 py-4 flex items-center justify-between border-b border-gold/30 shrink-0">
+        <div>
+          <p id="modalStopLabel" class="text-[11px] font-bold uppercase tracking-wider text-gold">Stop 1</p>
+          <h3 id="modalClueTitle" class="font-serif text-lg font-bold">Clue Title</h3>
+        </div>
+        <button type="button" onclick="closeFindModal()" class="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-cream">✕</button>
+      </div>
+
+      <form onsubmit="event.preventDefault(); saveItemFind();" class="p-5 sm:p-6 space-y-4 overflow-y-auto">
+        <!-- Picture Input Section (Shown only when clue input_type === 'picture') -->
+        <div id="modalPhotoSection">
+          <label class="block text-xs font-bold uppercase tracking-wider text-stone-600 mb-2">Photo Proof</label>
+          <div class="grid grid-cols-2 gap-2.5 mb-2.5">
+            <label
+              for="findPhotoCameraInput"
+              id="openCameraCaptureBtn"
+              onclick="return handleTakePhotoClick(event)"
+              class="py-2.5 px-3.5 rounded-xl bg-evergreen hover:bg-pine text-cream text-xs font-semibold flex items-center justify-center gap-1.5 shadow-2xs transition cursor-pointer select-none"
+            >
+              <span>📷</span>
+              <span>Take Photo</span>
+            </label>
+            <label
+              for="findPhotoFileInput"
+              id="choosePhotoFileBtn"
+              onclick="stopCameraCapture()"
+              class="py-2.5 px-3.5 rounded-xl bg-parchment hover:bg-sand text-evergreen text-xs font-semibold border border-sand flex items-center justify-center gap-1.5 transition cursor-pointer select-none"
+            >
+              <span>🖼️</span>
+              <span>Upload File</span>
+            </label>
+          </div>
+          <input id="findPhotoFileInput" type="file" accept="image/*" onchange="handlePhotoSelected(event)" class="hidden" />
+          <input id="findPhotoCameraInput" type="file" accept="image/*" capture="environment" onchange="handlePhotoSelected(event)" class="hidden" />
+
+          <div id="cameraNoticeBanner" class="hidden mt-2 text-xs rounded-xl px-3.5 py-2.5 bg-amber-50 text-amber-900 border border-amber-300 leading-relaxed"></div>
+
+          <!-- Live Camera Stream View (Desktop Webcam) -->
+          <div id="cameraCaptureWrap" class="hidden mt-2.5 rounded-2xl overflow-hidden border-2 border-evergreen bg-black space-y-2 p-2">
+            <video id="cameraStreamVideo" autoplay playsinline muted class="w-full aspect-video object-cover rounded-xl bg-black"></video>
+            <div class="flex items-center justify-between gap-2">
+              <button
+                type="button"
+                onclick="switchCameraFacing()"
+                class="px-3 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-cream text-xs font-semibold transition"
+              >
+                Flip Camera
+              </button>
+              <div class="flex items-center gap-2">
+                <button
+                  type="button"
+                  onclick="stopCameraCapture()"
+                  class="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-stone-200 text-xs font-semibold transition"
+                >
+                  Close
+                </button>
+                <button
+                  type="button"
+                  onclick="snapCameraPhoto()"
+                  class="px-4 py-1.5 rounded-xl bg-crimson hover:bg-red-700 text-cream text-xs font-bold shadow-xs transition"
+                >
+                  Capture Shot
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div id="findPhotoPreviewWrap" class="hidden mt-3 rounded-2xl overflow-hidden border border-sand bg-parchment aspect-video flex items-center justify-center">
+            <img id="findPhotoPreview" src="" alt="Preview" class="w-full h-full object-cover" />
+          </div>
+        </div>
+
+        <!-- Text Response / Host Note Section (Prominent when clue input_type === 'text') -->
+        <div id="modalTextSection">
+          <label id="findNoteLabel" for="findNoteInput" class="block text-xs font-bold uppercase tracking-wider text-stone-600 mb-1.5">Note for the Host (Optional)</label>
+          <input id="findNoteInput" type="text" maxlength="240" placeholder="Where did you spot it?" class="w-full px-3.5 py-2.5 rounded-xl bg-cream border border-sand text-sm text-evergreen focus:outline-none focus:ring-2 focus:ring-crimson/40" />
+          <textarea
+            id="findTextAnswerInput"
+            rows="4"
+            maxlength="500"
+            placeholder="Type your couple's answer or story here…"
+            class="hidden w-full px-4 py-3 rounded-2xl bg-cream border-2 border-sand text-base text-evergreen placeholder:text-stone-400 focus:outline-none focus:ring-2 focus:ring-gold/50 focus:border-crimson leading-relaxed"
+          ></textarea>
+        </div>
+
+        <div id="modalStatusInfo" class="hidden text-xs rounded-xl px-3.5 py-2.5 bg-parchment text-stone-700 border border-sand"></div>
+
+        <div class="flex items-center justify-end gap-2.5 pt-2">
+          <button type="button" onclick="closeFindModal()" class="px-4 py-2.5 rounded-xl bg-parchment text-stone-700 text-xs font-semibold hover:bg-sand transition">Cancel</button>
+          <button type="submit" id="saveFindSubmitBtn" class="px-5 py-2.5 rounded-xl bg-crimson hover:bg-red-800 text-cream text-xs font-semibold shadow-sm transition">
+            Submit Photo Proof
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Clue Editor Modal (Master Host) -->
+  <div id="clueEditorModal" class="hidden fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-2xl w-full max-h-[90vh] flex flex-col border border-sand shadow-xl overflow-hidden">
+      <div class="bg-evergreen text-cream px-6 py-4 flex items-center justify-between shrink-0">
+        <div>
+          <p class="text-[11px] font-bold uppercase tracking-wider text-gold">Host Customization</p>
+          <h3 class="font-serif text-lg font-bold">Edit 15 Scavenger Hunt Clues</h3>
+        </div>
+        <button type="button" onclick="closeClueEditorModal()" class="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-cream">✕</button>
+      </div>
+      <div id="clueEditorFields" class="p-6 overflow-y-auto space-y-3"></div>
+      <div class="px-6 py-4 bg-parchment border-t border-sand flex items-center justify-end gap-2.5 shrink-0">
+        <button type="button" onclick="closeClueEditorModal()" class="px-4 py-2 rounded-xl bg-white border border-sand text-xs font-semibold text-stone-700">Cancel</button>
+        <button type="button" onclick="saveEditedClues()" class="px-5 py-2 rounded-xl bg-crimson text-cream text-xs font-semibold hover:bg-red-800">Save Clues to Cloud</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Supabase Cloud & SQL Setup Modal -->
+  <div id="supabaseModal" class="hidden fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-2xl w-full max-h-[90vh] flex flex-col border border-sand shadow-xl overflow-hidden">
+      <div class="bg-evergreen text-cream px-6 py-4 flex items-center justify-between shrink-0">
+        <div>
+          <p class="text-[11px] font-bold uppercase tracking-wider text-gold">Backend Sync</p>
+          <h3 class="font-serif text-lg font-bold">Supabase Cloud &amp; SQL Setup</h3>
+        </div>
+        <button type="button" onclick="closeSupabaseModal()" class="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-cream">✕</button>
+      </div>
+
+      <div class="p-6 overflow-y-auto space-y-4 text-sm">
+        <div class="grid grid-cols-1 gap-3">
+          <div>
+            <label for="supabaseUrlInput" class="block text-xs font-bold uppercase tracking-wider text-stone-600 mb-1">Supabase Project URL</label>
+            <input id="supabaseUrlInput" type="url" class="w-full px-3.5 py-2 rounded-xl bg-cream border border-sand text-xs font-mono" />
+          </div>
+          <div>
+            <label for="supabaseKeyInput" class="block text-xs font-bold uppercase tracking-wider text-stone-600 mb-1">Publishable / Anon Key</label>
+            <input id="supabaseKeyInput" type="text" class="w-full px-3.5 py-2 rounded-xl bg-cream border border-sand text-xs font-mono" />
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <button type="button" onclick="saveSupabaseConfig()" class="px-4 py-2 rounded-xl bg-evergreen text-cream text-xs font-semibold hover:bg-pine">Save &amp; Connect</button>
+          <button type="button" onclick="testSupabaseConnection()" class="px-4 py-2 rounded-xl bg-parchment border border-sand text-evergreen text-xs font-semibold hover:bg-sand">Test Connection</button>
+          <button type="button" onclick="copySupabaseSql()" class="px-4 py-2 rounded-xl bg-gold/20 text-evergreen text-xs font-semibold hover:bg-gold/30">Copy Setup SQL</button>
+        </div>
+
+        <pre id="supabaseSqlBlock" class="bg-evergreen text-emerald-200 p-4 rounded-2xl text-[11px] font-mono overflow-x-auto leading-relaxed">create table if not exists public.submissions (
+  id text primary key,
+  team_id text not null,
+  team_name text not null,
+  square_idx int not null,
+  stop_name text not null,
+  clue_text text not null,
+  input_type text not null default 'picture',
+  photo_url text default '',
+  note text default '',
+  status text not null default 'pending',
+  submitted_at text not null,
+  updated_at timestamptz not null default now()
+);
+
+alter table public.submissions
+  add column if not exists input_type text not null default 'picture';
+
+alter table public.submissions
+  alter column photo_url set default '';
+
+create table if not exists public.hunt_clues (
+  id int primary key,
+  clue_text text not null,
+  input_type text not null default 'picture',
+  updated_at timestamptz not null default now()
+);
+
+alter table public.hunt_clues
+  add column if not exists input_type text not null default 'picture';
+
+grant select, insert, update, delete on table public.submissions to anon, authenticated;
+grant select, insert, update, delete on table public.hunt_clues to anon, authenticated;
+grant usage, select on all sequences in schema public to anon, authenticated;
+
+alter table public.submissions enable row level security;
+alter table public.hunt_clues enable row level security;
+
+drop policy if exists "Allow read/write submissions" on public.submissions;
+create policy "Allow read/write submissions" on public.submissions for all to anon, authenticated using (true) with check (true);
+
+drop policy if exists "Allow read/write hunt_clues" on public.hunt_clues;
+create policy "Allow read/write hunt_clues" on public.hunt_clues for all to anon, authenticated using (true) with check (true);</pre>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification Banner -->
+  <div id="toastBanner" class="hidden fixed bottom-5 right-5 z-50 max-w-sm bg-evergreen text-cream px-4 py-3 rounded-2xl shadow-lg border border-gold/40 text-xs font-medium"></div>
+
+  <script>
+    // =========================================================================
+    // 1. DEFAULT CLOUD CONFIGURATION & CONSTANTS
+    // =========================================================================
+    const DEFAULT_SUPABASE_URL = 'https://xzzbpdshbdfryjciohip.supabase.co';
+    const DEFAULT_SUPABASE_ANON_KEY = 'sb_publishable_OsZSh4NC4AqyJugtKaCsrw_o-pc9ztA';
+    const BUILD_TIMESTAMP = 'Dec 13, 2026, 04:39 PM CST';
+
+    const STORAGE_KEY_STATE = 'jingle_mingle_state_v5';
+    const STORAGE_KEY_LOCKED_ID = 'jingle_mingle_locked_team_id_v1';
+    const STORAGE_KEY_LOCKED_NAME = 'jingle_mingle_locked_team_name_v1';
+    const STORAGE_KEY_SB_URL = 'jingle_mingle_sb_url_v1';
+    const STORAGE_KEY_SB_KEY = 'jingle_mingle_sb_key_v1';
+
+    const STOP_SENTINEL_LOGINS = {
+      england: { stopIdx: 0, label: 'Stop 1 Host • Flath Home (Welcome Drinks)' },
+      bourbon: { stopIdx: 1, label: 'Stop 2 Host • Hammond Home (Appetizers)' },
+      tandem: { stopIdx: 2, label: 'Stop 3 Host • Lasswell Home (Soup or Salad)' },
+      chiefs: { stopIdx: 3, label: 'Stop 4 Host • Tanner Home (Savory Stop)' },
+      pickleball: { stopIdx: 4, label: 'Stop 5 Host • Raymond Home (Dessert)' }
+    };
+
+    const TOUR_STOPS = [
+      { idx: 0, code: 'STOP 1', time: '3:45 – 4:15 PM', title: 'Welcome Drinks', host: 'Flath Home (Sheridans)', address: '1604 SW Summit Valley Ln' },
+      { idx: 1, code: 'STOP 2', time: '4:30 – 5:15 PM', title: 'Appetizers', host: 'Hammond Home', address: '1904 Brent Lane, Greenwood' },
+      { idx: 2, code: 'STOP 3', time: '5:30 – 6:15 PM', title: 'Soup or Salad', host: 'Lasswell Home', address: '1445 Burgandy Lane' },
+      { idx: 3, code: 'STOP 4', time: '6:30 – 7:15 PM', title: 'Savory Stop', host: 'Tanner Home', address: '208 NW Juniper St' },
+      { idx: 4, code: 'STOP 5', time: '7:30 – 8:15 PM', title: 'Dessert', host: 'Raymond Home', address: '2412 SW Wintergreen Ct' },
+      { idx: 5, code: 'FINALE', time: '8:30 – 9:15 PM', title: 'Hot Cocoa & Nightcap', host: 'Flath Home', address: '1604 SW Summit Valley Ln • Trophy & Crowning' }
+    ];
+
+    const DEFAULT_CLUES = [
+      'Something older than 50 years',
+      'Ornament with a personal story',
+      'Festive welcome drink garnish',
+      'Unusual or vintage kitchen gadget',
+      'Funny or quirky holiday knickknack',
+      'Appetizer platter detail most miss',
+      'Grandparent’s family heirloom item',
+      'Holiday collectible figurine',
+      'Cozy winter centerpiece detail',
+      'Something featuring a woodland animal',
+      'Unique piece of local or family artwork',
+      'Hidden detail on the mantle or shelf',
+      'Sweet treat or cocoa bar secret',
+      'Something glittery red and green',
+      'Festive Couple Selfie with the Host'
+    ];
+
+    const DEFAULT_CLUE_INPUT_TYPES = [
+      'picture',
+      'text',
+      'picture',
+      'picture',
+      'picture',
+      'picture',
+      'text',
+      'picture',
+      'picture',
+      'picture',
+      'picture',
+      'picture',
+      'picture',
+      'picture',
+      'picture'
+    ];
+
+    function normalizeInputType(val) {
+      const clean = String(val || '').trim().toLowerCase();
+      return clean === 'text' ? 'text' : 'picture';
+    }
+
+    function parseClueTextAndMetadata(rawText, fallbackInputType = 'picture') {
+      const str = String(rawText || '').trim();
+      let detectedType = normalizeInputType(fallbackInputType);
+      if (/#text\b/i.test(str)) {
+        detectedType = 'text';
+      } else if (/#(picture|photo|phone)\b/i.test(str)) {
+        detectedType = 'picture';
+      }
+      const cleanText = str
+        .replace(/\s*#(picture|photo|phone|text)\b/gi, '')
+        .replace(/\s{2,}/g, ' ')
+        .trim();
+      return { cleanText, inputType: detectedType };
+    }
+
+    // =========================================================================
+    // 2. APPLICATION STATE & MULTI-LAYER LOCKED COUPLE PERSISTENCE
+    // =========================================================================
+    let state = {
+      clues: [...DEFAULT_CLUES],
+      clueInputTypes: [...DEFAULT_CLUE_INPUT_TYPES],
+      teams: {},
+      submissions: {},
+      activeTeamId: null,
+      hostRole: null,
+      hostStopIdx: null,
+      playerTab: 'board',
+      boardLayout: 'list',
+      hostStatusFilter: 'all',
+      hostStopFilter: 'all'
+    };
+
+    let supabaseClient = null;
+    let isCloudConnected = false;
+    let activeModalSquareIdx = null;
+    let pendingPhotoDataUrl = '';
+    let pendingPhotoFile = null;
+    let pollIntervalId = null;
+    let cameraStream = null;
+    let cameraFacingMode = 'environment';
+    let cluesTableName = 'hunt_clues';
+    let sandboxSocketGuardInstalled = false;
+
+    function installSandboxWebSocketGuard() {
+      if (sandboxSocketGuardInstalled || typeof window.WebSocket !== 'function') return;
+      sandboxSocketGuardInstalled = true;
+      const NativeWebSocket = window.WebSocket;
+
+      window.WebSocket = function GuardedWebSocket(url, protocols) {
+        const target = String(url || '');
+        const isSupabaseRealtime = target.includes('supabase.co/realtime') || target.includes('/realtime/v1/websocket');
+
+        if (isSupabaseRealtime) {
+          throw new DOMException('Realtime WebSocket disabled in sandboxed preview.', 'SecurityError');
+        }
+
+        try {
+          return protocols !== undefined ? new NativeWebSocket(url, protocols) : new NativeWebSocket(url);
+        } catch (err) {
+          if (err && err.name === 'SecurityError') {
+            return {
+              readyState: 3,
+              send() {},
+              close() {},
+              addEventListener() {},
+              removeEventListener() {},
+              dispatchEvent() {
+                return false;
+              },
+              onopen: null,
+              onmessage: null,
+              onerror: null,
+              onclose: null
+            };
+          }
+          throw err;
+        }
+      };
+
+      window.WebSocket.prototype = NativeWebSocket.prototype;
+      window.WebSocket.CONNECTING = NativeWebSocket.CONNECTING;
+      window.WebSocket.OPEN = NativeWebSocket.OPEN;
+      window.WebSocket.CLOSING = NativeWebSocket.CLOSING;
+      window.WebSocket.CLOSED = NativeWebSocket.CLOSED;
+    }
+
+    function slugifyTeamId(name) {
+      return (
+        String(name || '')
+          .trim()
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, '-')
+          .replace(/^-+|-+$/g, '') || 'couple-' + Date.now()
+      );
+    }
+
+    function normalizeTeamNameLowercase(name) {
+      return String(name || '')
+        .trim()
+        .replace(/\s+/g, ' ')
+        .toLowerCase();
+    }
+
+    function readLockedTeamCredentials() {
+      let id = '';
+      let name = '';
+
+      try {
+        id = localStorage.getItem(STORAGE_KEY_LOCKED_ID) || '';
+        name = localStorage.getItem(STORAGE_KEY_LOCKED_NAME) || '';
+      } catch (_) {}
+
+      if (!id) {
+        try {
+          id = sessionStorage.getItem(STORAGE_KEY_LOCKED_ID) || '';
+          name = sessionStorage.getItem(STORAGE_KEY_LOCKED_NAME) || '';
+        } catch (_) {}
+      }
+
+      if (!id && typeof window.name === 'string' && window.name.startsWith('JM_LOCK:')) {
+        try {
+          const parsed = JSON.parse(window.name.slice('JM_LOCK:'.length));
+          id = parsed.id || '';
+          name = parsed.name || '';
+        } catch (_) {}
+      }
+
+      if (!id && window.location.hash && window.location.hash.includes('jm_couple=')) {
+        try {
+          const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ''));
+          const raw = hashParams.get('jm_couple');
+          if (raw) {
+            const parsed = JSON.parse(decodeURIComponent(raw));
+            id = parsed.id || '';
+            name = parsed.name || '';
+          }
+        } catch (_) {}
+      }
+
+      if (id && !name) {
+        name = (state.teams[id] && state.teams[id].name) || id;
+      }
+
+      return id ? { id, name } : null;
+    }
+
+    function writeLockedTeamCredentials(id, name) {
+      if (!id || !name) return;
+      try {
+        localStorage.setItem(STORAGE_KEY_LOCKED_ID, id);
+        localStorage.setItem(STORAGE_KEY_LOCKED_NAME, name);
+      } catch (_) {}
+
+      try {
+        sessionStorage.setItem(STORAGE_KEY_LOCKED_ID, id);
+        sessionStorage.setItem(STORAGE_KEY_LOCKED_NAME, name);
+      } catch (_) {}
+
+      try {
+        window.name = 'JM_LOCK:' + JSON.stringify({ id, name });
+      } catch (_) {}
+
+      try {
+        const encoded = encodeURIComponent(JSON.stringify({ id, name }));
+        history.replaceState(null, '', '#jm_couple=' + encoded);
+      } catch (_) {}
+    }
+
+    function ensureTeamExists(teamId, teamName) {
+      if (!teamId) return;
+      if (!state.teams[teamId]) {
+        state.teams[teamId] = {
+          id: teamId,
+          name: teamName || teamId,
+          createdAt: new Date().toISOString()
+        };
+      } else if (teamName && !state.teams[teamId].name) {
+        state.teams[teamId].name = teamName;
+      }
+    }
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY_STATE) || localStorage.getItem('jingle_mingle_state_v4');
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed.clues) && parsed.clues.length === 15) {
+            const savedTypes = Array.isArray(parsed.clueInputTypes) && parsed.clueInputTypes.length === 15
+              ? parsed.clueInputTypes
+              : DEFAULT_CLUE_INPUT_TYPES;
+            parsed.clues.forEach((rawClue, idx) => {
+              const { cleanText, inputType } = parseClueTextAndMetadata(rawClue, savedTypes[idx]);
+              state.clues[idx] = cleanText || DEFAULT_CLUES[idx];
+              state.clueInputTypes[idx] = inputType;
+            });
+          } else if (Array.isArray(parsed.clueInputTypes) && parsed.clueInputTypes.length === 15) {
+            state.clueInputTypes = parsed.clueInputTypes.map(normalizeInputType);
+          }
+          if (parsed.teams && typeof parsed.teams === 'object') {
+            state.teams = parsed.teams;
+          }
+          if (parsed.submissions && typeof parsed.submissions === 'object') {
+            state.submissions = parsed.submissions;
+          }
+          if (parsed.playerTab) {
+            state.playerTab = parsed.playerTab === 'bingo' ? 'board' : parsed.playerTab;
+          }
+          if (parsed.boardLayout === 'grid' || parsed.boardLayout === 'list') {
+            state.boardLayout = parsed.boardLayout;
+          } else if (parsed.bingoLayout === 'grid' || parsed.bingoLayout === 'list') {
+            state.boardLayout = parsed.bingoLayout;
+          } else {
+            state.boardLayout = 'list';
+          }
+        }
+      } catch (err) {
+        console.warn('Could not read saved state:', err);
+      }
+
+      const locked = readLockedTeamCredentials();
+      if (locked && locked.id) {
+        ensureTeamExists(locked.id, locked.name);
+        state.activeTeamId = locked.id;
+        state.hostRole = null;
+        state.hostStopIdx = null;
+        writeLockedTeamCredentials(locked.id, locked.name);
+      }
+    }
+
+    function saveState() {
+      try {
+        localStorage.setItem(
+          STORAGE_KEY_STATE,
+          JSON.stringify({
+            clues: state.clues,
+            clueInputTypes: state.clueInputTypes,
+            teams: state.teams,
+            submissions: state.submissions,
+            playerTab: state.playerTab,
+            boardLayout: state.boardLayout
+          })
+        );
+      } catch (err) {
+        console.warn('Could not persist state locally:', err);
+      }
+    }
+
+    // =========================================================================
+    // 3. SUPABASE SINGLETON CLIENT & REALTIME / POLLING SYNC
+    // =========================================================================
+    function updateCloudStatusUI(connected, labelText) {
+      isCloudConnected = Boolean(connected);
+      const badge = document.getElementById('cloudStatusBadge');
+      const dot = document.getElementById('cloudStatusDot');
+      const text = document.getElementById('cloudStatusText');
+      if (!badge || !dot || !text) return;
+
+      if (connected) {
+        badge.className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-500/20 text-emerald-200 border border-emerald-400/30 shrink-0';
+        dot.className = 'w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse';
+        text.textContent = labelText || 'Cloud Synced • Live';
+      } else {
+        badge.className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-amber-500/20 text-amber-200 border border-amber-400/30 shrink-0';
+        dot.className = 'w-1.5 h-1.5 rounded-full bg-amber-300';
+        text.textContent = labelText || 'Preview Mode (Local)';
+      }
+    }
+
+    function getConfiguredSupabaseCreds() {
+      let url = DEFAULT_SUPABASE_URL;
+      let key = DEFAULT_SUPABASE_ANON_KEY;
+      try {
+        const savedUrl = localStorage.getItem(STORAGE_KEY_SB_URL);
+        const savedKey = localStorage.getItem(STORAGE_KEY_SB_KEY);
+        if (savedUrl && savedKey) {
+          url = savedUrl;
+          key = savedKey;
+        }
+      } catch (_) {}
+      return { url: (url || '').trim(), key: (key || '').trim() };
+    }
+
+    function initSupabaseClient() {
+      installSandboxWebSocketGuard();
+      const { url, key } = getConfiguredSupabaseCreds();
+      if (!url || !key || !window.supabase || typeof window.supabase.createClient !== 'function') {
+        updateCloudStatusUI(false, 'Local Mode');
+        return null;
+      }
+
+      if (
+        window.__jingleSupabaseClient &&
+        window.__jingleSupabaseCache &&
+        window.__jingleSupabaseCache.url === url &&
+        window.__jingleSupabaseCache.key === key
+      ) {
+        supabaseClient = window.__jingleSupabaseClient;
+        updateCloudStatusUI(true, 'Cloud Synced • Live');
+        return supabaseClient;
+      }
+
+      try {
+        supabaseClient = window.supabase.createClient(url, key, {
+          auth: {
+            persistSession: false,
+            autoRefreshToken: false,
+            detectSessionInUrl: false
+          }
+        });
+        window.__jingleSupabaseClient = supabaseClient;
+        window.__jingleSupabaseCache = { url, key };
+        updateCloudStatusUI(true, 'Cloud Synced • Live');
+        setupRealtimeSubscription();
+        startCloudPolling();
+      } catch (err) {
+        console.warn('Supabase client init failed:', err);
+        updateCloudStatusUI(false, 'Local Mode');
+      }
+      return supabaseClient;
+    }
+
+    function setupRealtimeSubscription() {
+      if (!supabaseClient) return;
+      installSandboxWebSocketGuard();
+      try {
+        if (window.__jingleRealtimeChannel) {
+          supabaseClient.removeChannel(window.__jingleRealtimeChannel);
+        }
+        const channel = supabaseClient
+          .channel('jingle-mingle-live')
+          .on('postgres_changes', { event: '*', schema: 'public', table: 'submissions' }, () => {
+            syncFromCloud(false, true);
+          })
+          .on('postgres_changes', { event: '*', schema: 'public', table: cluesTableName }, () => {
+            syncFromCloud(false, true);
+          });
+
+        const subResult = channel.subscribe((status) => {
+          if (status === 'SUBSCRIBED') {
+            updateCloudStatusUI(true, 'Cloud Synced • Live');
+          }
+        });
+        if (subResult && typeof subResult.catch === 'function') {
+          subResult.catch(() => {});
+        }
+        window.__jingleRealtimeChannel = channel;
+      } catch (err) {
+        console.info('Realtime WebSocket blocked in sandbox; using HTTP live sync.');
+      }
+    }
+
+    function startCloudPolling() {
+      if (pollIntervalId) clearInterval(pollIntervalId);
+      pollIntervalId = setInterval(() => {
+        if (supabaseClient && !document.hidden) {
+          syncFromCloud(false, true);
+        }
+      }, 6000);
+    }
+
+    function isPermissionDeniedError(err) {
+      if (!err) return false;
+      const msg = String(err.message || err.details || '');
+      return err.code === '42501' || err.status === 401 || /permission denied|row-level security/i.test(msg);
+    }
+
+    async function fetchCluesRows() {
+      let primary = await supabaseClient
+        .from('hunt_clues')
+        .select('id, clue_text, input_type')
+        .order('id', { ascending: true });
+
+      if (primary.error && primary.error.code === '42703') {
+        primary = await supabaseClient
+          .from('hunt_clues')
+          .select('id, clue_text')
+          .order('id', { ascending: true });
+      }
+
+      if (!primary.error) {
+        cluesTableName = 'hunt_clues';
+        return primary;
+      }
+
+      if (primary.error.code === 'PGRST205') {
+        let legacy = await supabaseClient
+          .from('bingo_clues')
+          .select('id, clue_text, input_type')
+          .order('id', { ascending: true });
+        if (legacy.error && legacy.error.code === '42703') {
+          legacy = await supabaseClient
+            .from('bingo_clues')
+            .select('id, clue_text')
+            .order('id', { ascending: true });
+        }
+        if (!legacy.error) {
+          cluesTableName = 'bingo_clues';
+          return legacy;
+        }
+      }
+
+      return primary;
+    }
+
+    async function syncFromCloud(showToastOnComplete = false, notifyChanges = false) {
+      if (!supabaseClient) initSupabaseClient();
+      if (!supabaseClient) return;
+
+      try {
+        const [subRes, clueRes] = await Promise.all([
+          supabaseClient.from('submissions').select('*'),
+          fetchCluesRows()
+        ]);
+
+        if (subRes.error) throw subRes.error;
+        if (clueRes.error) throw clueRes.error;
+
+        if (Array.isArray(clueRes.data) && clueRes.data.length === 15) {
+          clueRes.data.forEach((row, idx) => {
+            const targetIdx = typeof row.id === 'number' && row.id >= 0 && row.id < 15 ? row.id : idx;
+            const fallbackType = row.input_type || state.clueInputTypes[targetIdx] || DEFAULT_CLUE_INPUT_TYPES[targetIdx];
+            const { cleanText, inputType } = parseClueTextAndMetadata(row.clue_text, fallbackType);
+            state.clues[targetIdx] = cleanText || DEFAULT_CLUES[targetIdx];
+            state.clueInputTypes[targetIdx] = inputType;
+          });
+        }
+
+        const prevSubs = { ...state.submissions };
+        let hasVisualChange = false;
+        let toastAlertMsg = '';
+
+        if (Array.isArray(subRes.data)) {
+          const nextSubs = {};
+          for (const row of subRes.data) {
+            const sqIdx = Number(row.square_idx);
+            const key = `${row.team_id}__${sqIdx}`;
+            const inferredType = normalizeInputType(row.input_type || state.clueInputTypes[sqIdx] || 'picture');
+            const parsedClue = parseClueTextAndMetadata(row.clue_text, inferredType);
+            const mapped = {
+              id: row.id || key,
+              teamId: row.team_id,
+              teamName: row.team_name,
+              squareIdx: sqIdx,
+              stopName: row.stop_name,
+              clueText: parsedClue.cleanText,
+              inputType: inferredType,
+              photoUrl: row.photo_url || '',
+              note: row.note || '',
+              status: row.status || 'pending',
+              submittedAt: row.submitted_at || new Date().toISOString()
+            };
+            nextSubs[key] = mapped;
+            ensureTeamExists(mapped.teamId, mapped.teamName);
+
+            const old = prevSubs[key];
+            if (!old) {
+              hasVisualChange = true;
+              if (state.hostRole) {
+                toastAlertMsg = `New find submitted by ${mapped.teamName}!`;
+              }
+            } else if (old.status !== mapped.status || old.photoUrl !== mapped.photoUrl || old.note !== mapped.note) {
+              hasVisualChange = true;
+              if (state.activeTeamId === mapped.teamId && old.status !== mapped.status) {
+                toastAlertMsg =
+                  mapped.status === 'verified'
+                    ? `Verified! "${mapped.clueText}" was approved.`
+                    : mapped.status === 'rejected'
+                    ? `Needs update: "${mapped.clueText}" was flagged by host.`
+                    : `Updated: "${mapped.clueText}".`;
+              }
+            }
+          }
+          state.submissions = nextSubs;
+        }
+
+        const locked = readLockedTeamCredentials();
+        if (locked && locked.id && !state.hostRole) {
+          ensureTeamExists(locked.id, locked.name);
+          state.activeTeamId = locked.id;
+        }
+
+        saveState();
+        updateCloudStatusUI(true, 'Cloud Synced • Live');
+        renderApp();
+
+        if (notifyChanges && hasVisualChange && toastAlertMsg) {
+          showToast(toastAlertMsg);
+        } else if (showToastOnComplete) {
+          showToast('Synced latest finds from cloud.');
+        }
+      } catch (err) {
+        console.error('Error syncing from Supabase:', err);
+        if (isPermissionDeniedError(err)) {
+          updateCloudStatusUI(false, 'DB Permission Needed');
+          if (showToastOnComplete) {
+            showToast('Supabase 401/42501: Run the GRANT & RLS SQL in Cloud Setup.');
+          }
+        } else {
+          updateCloudStatusUI(false, 'Offline / Sync Error');
+        }
+      }
+    }
+
+    async function compressImageToDataUrl(file, maxDim = 640, quality = 0.68) {
+      stopCameraCapture();
+
+      if (typeof window.createImageBitmap === 'function') {
+        let bitmap = null;
+        try {
+          bitmap = await createImageBitmap(file, {
+            resizeWidth: maxDim,
+            resizeQuality: 'medium'
+          });
+          let { width, height } = bitmap;
+          if (height > maxDim) {
+            width = Math.max(1, Math.round((width * maxDim) / height));
+            height = maxDim;
+          }
+          const canvas = document.createElement('canvas');
+          canvas.width = width;
+          canvas.height = height;
+          const ctx = canvas.getContext('2d', { alpha: false });
+          ctx.drawImage(bitmap, 0, 0, width, height);
+          bitmap.close();
+          const dataUrl = canvas.toDataURL('image/jpeg', quality);
+          canvas.width = 0;
+          canvas.height = 0;
+          return dataUrl;
+        } catch (bitmapErr) {
+          if (bitmap && typeof bitmap.close === 'function') {
+            try { bitmap.close(); } catch (_) {}
+          }
+          console.info('Falling back to ObjectURL image compression:', bitmapErr);
+        }
+      }
+
+      return new Promise((resolve, reject) => {
+        const objectUrl = URL.createObjectURL(file);
+        const img = new Image();
+        img.onload = () => {
+          try {
+            let { width, height } = img;
+            if (width > maxDim || height > maxDim) {
+              if (width > height) {
+                height = Math.round((height * maxDim) / width);
+                width = maxDim;
+              } else {
+                width = Math.round((width * maxDim) / height);
+                height = maxDim;
+              }
+            }
+            const canvas = document.createElement('canvas');
+            canvas.width = width;
+            canvas.height = height;
+            const ctx = canvas.getContext('2d', { alpha: false });
+            ctx.drawImage(img, 0, 0, width, height);
+            const dataUrl = canvas.toDataURL('image/jpeg', quality);
+            canvas.width = 0;
+            canvas.height = 0;
+            URL.revokeObjectURL(objectUrl);
+            resolve(dataUrl);
+          } catch (err) {
+            URL.revokeObjectURL(objectUrl);
+            reject(err);
+          }
+        };
+        img.onerror = (err) => {
+          URL.revokeObjectURL(objectUrl);
+          reject(err);
+        };
+        img.src = objectUrl;
+      });
+    }
+
+    async function uploadPhotoToStorage(file, teamId, squareIdx, fallbackDataUrl) {
+      if (!supabaseClient || !file) return fallbackDataUrl;
+      try {
+        const ext = (file.name && file.name.split('.').pop()) || 'jpg';
+        const filePath = `${teamId}/sq-${squareIdx}-${Date.now()}.${ext}`;
+        const { error: uploadError } = await supabaseClient.storage
+          .from('scavenger-photos')
+          .upload(filePath, file, { upsert: true, contentType: file.type || 'image/jpeg' });
+
+        if (uploadError) throw uploadError;
+
+        const { data } = supabaseClient.storage.from('scavenger-photos').getPublicUrl(filePath);
+        if (data && data.publicUrl) {
+          return data.publicUrl;
+        }
+      } catch (err) {
+        console.info('Storage bucket upload fell back to compressed image data URL:', err.message || err);
+      }
+      return fallbackDataUrl;
+    }
+
+    async function upsertSubmissionToCloud(submission) {
+      if (!supabaseClient) initSupabaseClient();
+      if (!supabaseClient) return { ok: false, error: 'Supabase client not configured' };
+
+      const basePayload = {
+        id: submission.id,
+        team_id: submission.teamId,
+        team_name: submission.teamName,
+        square_idx: submission.squareIdx,
+        stop_name: submission.stopName,
+        clue_text: submission.clueText,
+        photo_url: submission.photoUrl || '',
+        note: submission.note || '',
+        status: submission.status || 'pending',
+        submitted_at: submission.submittedAt,
+        updated_at: new Date().toISOString()
+      };
+
+      let { error } = await supabaseClient
+        .from('submissions')
+        .upsert({ ...basePayload, input_type: normalizeInputType(submission.inputType) }, { onConflict: 'id' });
+
+      if (error && error.code === '42703') {
+        const retry = await supabaseClient.from('submissions').upsert(basePayload, { onConflict: 'id' });
+        error = retry.error;
+      }
+
+      if (error) {
+        console.error('Supabase submission upsert failed:', error);
+        return { ok: false, error };
+      }
+      return { ok: true };
+    }
+
+    async function upsertCluesToCloud(cluesArray, inputTypesArray) {
+      if (!supabaseClient) initSupabaseClient();
+      if (!supabaseClient) return { ok: false, error: 'Supabase client not configured' };
+
+      const baseRows = cluesArray.map((clueText, idx) => ({
+        id: idx,
+        clue_text: clueText,
+        updated_at: new Date().toISOString()
+      }));
+
+      const fullRows = baseRows.map((row, idx) => ({
+        ...row,
+        input_type: normalizeInputType((inputTypesArray && inputTypesArray[idx]) || state.clueInputTypes[idx] || 'picture')
+      }));
+
+      let { error } = await supabaseClient.from(cluesTableName).upsert(fullRows, { onConflict: 'id' });
+
+      if (error && error.code === '42703') {
+        const retry = await supabaseClient.from(cluesTableName).upsert(baseRows, { onConflict: 'id' });
+        error = retry.error;
+      }
+
+      if (error) {
+        console.error('Supabase clues upsert failed:', error);
+        return { ok: false, error };
+      }
+      return { ok: true };
+    }
+
+    // =========================================================================
+    // 4. SIGN-IN, SENTINEL LOGINS & PROGRESS EVALUATION
+    // =========================================================================
+    window.handleNewTeamSignIn = function () {
+      const input = document.getElementById('newTeamNameInput');
+      const rawName = (input ? input.value : '').trim();
+      if (!rawName) return;
+
+      const lowerCode = rawName.toLowerCase();
+
+      if (lowerCode === 'host') {
+        state.hostRole = 'MASTER';
+        state.hostStopIdx = null;
+        state.activeTeamId = null;
+        if (input) input.value = '';
+        renderApp();
+        showToast('Signed in as Master Host.');
+        return;
+      }
+
+      if (STOP_SENTINEL_LOGINS[lowerCode]) {
+        const sentinel = STOP_SENTINEL_LOGINS[lowerCode];
+        state.hostRole = 'STOP';
+        state.hostStopIdx = sentinel.stopIdx;
+        state.activeTeamId = null;
+        if (input) input.value = '';
+        renderApp();
+        showToast(`Signed in as ${sentinel.label}`);
+        return;
+      }
+
+      const existingLock = readLockedTeamCredentials();
+      if (existingLock && existingLock.id) {
+        const lockedLowerName = normalizeTeamNameLowercase(existingLock.name || existingLock.id);
+        ensureTeamExists(existingLock.id, lockedLowerName);
+        writeLockedTeamCredentials(existingLock.id, lockedLowerName);
+        state.activeTeamId = existingLock.id;
+        state.hostRole = null;
+        state.hostStopIdx = null;
+        renderApp();
+        showToast(`Your couple name (${lockedLowerName}) is locked in this browser.`);
+        return;
+      }
+
+      const lowerName = normalizeTeamNameLowercase(rawName);
+      const teamId = slugifyTeamId(lowerName);
+      ensureTeamExists(teamId, lowerName);
+      writeLockedTeamCredentials(teamId, lowerName);
+      state.activeTeamId = teamId;
+      state.hostRole = null;
+      state.hostStopIdx = null;
+
+      saveState();
+      renderApp();
+      showToast(`Welcome, ${lowerName}! Your couple card is ready.`);
+    };
+
+    window.logoutHostSession = function () {
+      state.hostRole = null;
+      state.hostStopIdx = null;
+      const locked = readLockedTeamCredentials();
+      if (locked && locked.id) {
+        ensureTeamExists(locked.id, locked.name);
+        state.activeTeamId = locked.id;
+      } else {
+        state.activeTeamId = null;
+      }
+      renderApp();
+      showToast('Logged out of verification dashboard.');
+    };
+
+    function getStopIdxForSquare(squareIdx) {
+      return squareIdx % 5;
+    }
+
+    function evaluateCoupleProgress(teamId) {
+      const foundSet = new Set();
+      const verifiedSet = new Set();
+
+      for (let i = 0; i < 15; i++) {
+        const sub = state.submissions[`${teamId}__${i}`];
+        if (sub) {
+          if (sub.status !== 'rejected') foundSet.add(i);
+          if (sub.status === 'verified') verifiedSet.add(i);
+        }
+      }
+
+      let completedLines = 0;
+      for (let col = 0; col < 5; col++) {
+        if (verifiedSet.has(col) && verifiedSet.has(col + 5) && verifiedSet.has(col + 10)) {
+          completedLines++;
+        }
+      }
+      for (let row = 0; row < 3; row++) {
+        const base = row * 5;
+        if (
+          verifiedSet.has(base) &&
+          verifiedSet.has(base + 1) &&
+          verifiedSet.has(base + 2) &&
+          verifiedSet.has(base + 3) &&
+          verifiedSet.has(base + 4)
+        ) {
+          completedLines++;
+        }
+      }
+
+      return {
+        foundCount: foundSet.size,
+        verifiedCount: verifiedSet.size,
+        completedLines,
+        isBlackout: verifiedSet.size === 15
+      };
+    }
+
+    // =========================================================================
+    // 5. PLAYER INTERACTIONS & PHOTO SUBMISSIONS
+    // =========================================================================
+    window.switchPlayerTab = function (tab) {
+      state.playerTab = tab;
+      saveState();
+      renderApp();
+    };
+
+    window.setBoardLayout = function (layout) {
+      state.boardLayout = layout;
+      saveState();
+      renderApp();
+    };
+
+    function showCameraNotice(msg) {
+      const noticeEl = document.getElementById('cameraNoticeBanner');
+      if (!noticeEl) return;
+      noticeEl.textContent = msg;
+      noticeEl.classList.remove('hidden');
+    }
+
+    function isLikelyMobileDevice() {
+      const ua = navigator.userAgent || '';
+      const isTouchMac = navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1;
+      return /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(ua) || isTouchMac;
+    }
+
+    window.handleTakePhotoClick = function (event) {
+      stopCameraCapture();
+      const noticeEl = document.getElementById('cameraNoticeBanner');
+      if (noticeEl) noticeEl.classList.add('hidden');
+
+      if (isLikelyMobileDevice()) {
+        const camInput = document.getElementById('findPhotoCameraInput');
+        if (camInput) camInput.value = '';
+        return true;
+      }
+
+      if (event) event.preventDefault();
+      window.startCameraCapture();
+      return false;
+    };
+
+    window.openFindModal = function (squareIdx) {
+      if (!state.activeTeamId) return;
+      stopCameraCapture();
+      const noticeEl = document.getElementById('cameraNoticeBanner');
+      if (noticeEl) noticeEl.classList.add('hidden');
+
+      activeModalSquareIdx = squareIdx;
+      const stopIdx = getStopIdxForSquare(squareIdx);
+      const stop = TOUR_STOPS[stopIdx];
+      const inputType = normalizeInputType(state.clueInputTypes[squareIdx]);
+      const isTextMode = inputType === 'text';
+      const existing = state.submissions[`${state.activeTeamId}__${squareIdx}`];
+
+      document.getElementById('modalStopLabel').textContent = `${stop.code} • ${stop.title} (${stop.host})`;
+      document.getElementById('modalClueTitle').textContent = state.clues[squareIdx] || `Clue #${squareIdx + 1}`;
+      document.getElementById('findPhotoFileInput').value = '';
+      document.getElementById('findPhotoCameraInput').value = '';
+
+      const photoSection = document.getElementById('modalPhotoSection');
+      const noteLabel = document.getElementById('findNoteLabel');
+      const noteInput = document.getElementById('findNoteInput');
+      const textAnswerInput = document.getElementById('findTextAnswerInput');
+      const submitBtn = document.getElementById('saveFindSubmitBtn');
+
+      pendingPhotoFile = null;
+      pendingPhotoDataUrl = !isTextMode && existing ? existing.photoUrl || '' : '';
+
+      if (isTextMode) {
+        photoSection.classList.add('hidden');
+        noteLabel.textContent = 'Your Written Response (Required)';
+        noteLabel.className = 'block text-xs font-bold uppercase tracking-wider text-evergreen mb-2';
+        noteInput.classList.add('hidden');
+        textAnswerInput.classList.remove('hidden');
+        textAnswerInput.value = existing ? existing.note || '' : '';
+        submitBtn.textContent = 'Submit Written Answer';
+      } else {
+        photoSection.classList.remove('hidden');
+        noteLabel.textContent = 'Note for the Host (Optional)';
+        noteLabel.className = 'block text-xs font-bold uppercase tracking-wider text-stone-600 mb-1.5';
+        textAnswerInput.classList.add('hidden');
+        noteInput.classList.remove('hidden');
+        noteInput.value = existing ? existing.note || '' : '';
+        submitBtn.textContent = 'Submit Photo Proof';
+      }
+
+      const previewWrap = document.getElementById('findPhotoPreviewWrap');
+      const previewImg = document.getElementById('findPhotoPreview');
+      if (!isTextMode && pendingPhotoDataUrl) {
+        previewImg.src = pendingPhotoDataUrl;
+        previewWrap.classList.remove('hidden');
+      } else {
+        previewImg.src = '';
+        previewWrap.classList.add('hidden');
+      }
+
+      const statusInfo = document.getElementById('modalStatusInfo');
+      if (existing) {
+        statusInfo.classList.remove('hidden');
+        statusInfo.textContent =
+          existing.status === 'verified'
+            ? isTextMode
+              ? 'Status: Verified by Host! You can still update your written answer if needed.'
+              : 'Status: Verified by Host! You can still replace the photo if needed.'
+            : existing.status === 'rejected'
+            ? isTextMode
+              ? 'Status: Flagged by Host — please revise your written response and resubmit.'
+              : 'Status: Flagged by Host — please snap a clearer photo and resubmit.'
+            : 'Status: Submitted • Awaiting host verification.';
+      } else {
+        statusInfo.classList.add('hidden');
+      }
+
+      document.getElementById('findModal').classList.remove('hidden');
+      if (isTextMode && textAnswerInput) {
+        setTimeout(() => textAnswerInput.focus(), 40);
+      }
+    };
+
+    function stopCameraCapture() {
+      if (cameraStream) {
+        try {
+          cameraStream.getTracks().forEach((track) => track.stop());
+        } catch (_) {}
+        cameraStream = null;
+      }
+      const video = document.getElementById('cameraStreamVideo');
+      if (video && video.srcObject) {
+        video.srcObject = null;
+      }
+      const wrap = document.getElementById('cameraCaptureWrap');
+      if (wrap) wrap.classList.add('hidden');
+    }
+
+    window.stopCameraCapture = stopCameraCapture;
+
+    window.closeFindModal = function () {
+      stopCameraCapture();
+      const modal = document.getElementById('findModal');
+      if (modal) modal.classList.add('hidden');
+      activeModalSquareIdx = null;
+      pendingPhotoFile = null;
+    };
+
+    window.startCameraCapture = async function (facingOverride) {
+      if (facingOverride) cameraFacingMode = facingOverride;
+      stopCameraCapture();
+
+      if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function') {
+        showCameraNotice('Direct webcam preview is unavailable in this browser. Tap "Upload File" to choose a photo.');
+        const input = document.getElementById('findPhotoFileInput');
+        if (input) input.click();
+        return;
+      }
+
+      try {
+        cameraStream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: { ideal: cameraFacingMode } },
+          audio: false
+        });
+        const wrap = document.getElementById('cameraCaptureWrap');
+        const video = document.getElementById('cameraStreamVideo');
+        if (video && wrap) {
+          video.srcObject = cameraStream;
+          wrap.classList.remove('hidden');
+          await video.play().catch(() => {});
+        }
+      } catch (err) {
+        console.warn('getUserMedia camera fallback:', err);
+        showCameraNotice('Camera access is blocked or unavailable in this preview frame. Tap "Upload File" to select a photo.');
+      }
+    };
+
+    window.switchCameraFacing = async function () {
+      cameraFacingMode = cameraFacingMode === 'environment' ? 'user' : 'environment';
+      await startCameraCapture(cameraFacingMode);
+    };
+
+    window.snapCameraPhoto = function () {
+      const video = document.getElementById('cameraStreamVideo');
+      if (!video || !video.videoWidth || !video.videoHeight) {
+        showToast('Camera feed is still warming up.');
+        return;
+      }
+
+      const maxDim = 640;
+      let { videoWidth: width, videoHeight: height } = video;
+      if (width > maxDim || height > maxDim) {
+        if (width > height) {
+          height = Math.round((height * maxDim) / width);
+          width = maxDim;
+        } else {
+          width = Math.round((width * maxDim) / height);
+          height = maxDim;
+        }
+      }
+
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext('2d', { alpha: false });
+      ctx.drawImage(video, 0, 0, width, height);
+
+      pendingPhotoDataUrl = canvas.toDataURL('image/jpeg', 0.68);
+      canvas.width = 0;
+      canvas.height = 0;
+      pendingPhotoFile = null;
+
+      const previewImg = document.getElementById('findPhotoPreview');
+      const previewWrap = document.getElementById('findPhotoPreviewWrap');
+      if (previewImg && previewWrap) {
+        previewImg.src = pendingPhotoDataUrl;
+        previewWrap.classList.remove('hidden');
+      }
+
+      stopCameraCapture();
+      showToast('Photo captured! Tap "Submit Photo Proof" to send.');
+    };
+
+    window.handlePhotoSelected = async function (event) {
+      const file = event.target.files && event.target.files[0];
+      if (!file) return;
+      pendingPhotoFile = file;
+      try {
+        pendingPhotoDataUrl = await compressImageToDataUrl(file);
+        const previewImg = document.getElementById('findPhotoPreview');
+        const previewWrap = document.getElementById('findPhotoPreviewWrap');
+        previewImg.src = pendingPhotoDataUrl;
+        previewWrap.classList.remove('hidden');
+      } catch (err) {
+        console.error('Photo preview error:', err);
+        showToast('Could not process photo due to low memory. Try a smaller photo or "Upload File".');
+      }
+    };
+
+    window.saveItemFind = async function () {
+      if (activeModalSquareIdx === null || !state.activeTeamId) return;
+      const squareIdx = activeModalSquareIdx;
+      const inputType = normalizeInputType(state.clueInputTypes[squareIdx]);
+      const isTextMode = inputType === 'text';
+
+      const noteVal = isTextMode
+        ? document.getElementById('findTextAnswerInput').value.trim()
+        : document.getElementById('findNoteInput').value.trim();
+
+      if (isTextMode && !noteVal) {
+        showToast('Please enter your written response first.');
+        return;
+      }
+
+      if (!isTextMode && !pendingPhotoDataUrl) {
+        showToast('Please snap or choose a photo first.');
+        return;
+      }
+
+      const submitBtn = document.getElementById('saveFindSubmitBtn');
+      const originalText = submitBtn.textContent;
+      submitBtn.disabled = true;
+      submitBtn.textContent = isTextMode ? 'Submitting…' : 'Uploading…';
+
+      try {
+        const teamId = state.activeTeamId;
+        const teamObj = state.teams[teamId] || { id: teamId, name: teamId };
+        const stop = TOUR_STOPS[getStopIdxForSquare(squareIdx)];
+
+        const photoUrl = isTextMode
+          ? ''
+          : await uploadPhotoToStorage(pendingPhotoFile, teamId, squareIdx, pendingPhotoDataUrl);
+
+        const submission = {
+          id: `${teamId}__${squareIdx}`,
+          teamId,
+          teamName: teamObj.name,
+          squareIdx,
+          stopName: `${stop.code}: ${stop.title}`,
+          clueText: state.clues[squareIdx] || `Clue #${squareIdx + 1}`,
+          inputType,
+          photoUrl,
+          note: noteVal,
+          status: 'pending',
+          submittedAt: new Date().toISOString()
+        };
+
+        state.submissions[submission.id] = submission;
+        saveState();
+        renderApp();
+
+        const cloudRes = await upsertSubmissionToCloud(submission);
+        closeFindModal();
+
+        if (cloudRes.ok) {
+          showToast(isTextMode ? 'Answer submitted & synced to host!' : 'Photo submitted & synced to host!');
+        } else {
+          showToast('Saved locally, but cloud write failed. Check Supabase permissions.');
+        }
+      } finally {
+        submitBtn.disabled = false;
+        submitBtn.textContent = originalText;
+      }
+    };
+
+    // =========================================================================
+    // 6. HOST & STOP-SENTINEL VERIFICATION ACTIONS
+    // =========================================================================
+    window.setHostStatusFilter = function (status) {
+      state.hostStatusFilter = status;
+      renderApp();
+    };
+
+    window.setHostStopFilter = function (stopVal) {
+      state.hostStopFilter = stopVal;
+      renderApp();
+    };
+
+    window.updateFindStatus = async function (submissionId, newStatus) {
+      const sub = state.submissions[submissionId];
+      if (!sub) {
+        console.warn('Submission not found for status update:', submissionId);
+        showToast('Could not locate submission to update.');
+        return;
+      }
+
+      if (state.hostRole === 'STOP' && getStopIdxForSquare(sub.squareIdx) !== state.hostStopIdx) {
+        showToast('You can only verify finds for your hosted stop.');
+        return;
+      }
+
+      const previousStatus = sub.status;
+      sub.status = newStatus;
+      saveState();
+      renderApp();
+
+      const cloudRes = await upsertSubmissionToCloud(sub);
+      if (cloudRes.ok) {
+        showToast(newStatus === 'verified' ? 'Marked as Verified!' : 'Marked as Rejected in cloud!');
+      } else {
+        const errDetail = cloudRes.error && cloudRes.error.message ? ` (${cloudRes.error.message})` : '';
+        console.error('Failed to update status in Supabase:', cloudRes.error);
+        showToast(`Cloud update failed${errDetail}. Kept local state: ${previousStatus} → ${newStatus}.`);
+      }
+    };
+
+    window.handleStatusActionClick = function (btnEl) {
+      if (!btnEl) return;
+      const subId = btnEl.getAttribute('data-sub-id');
+      const nextStatus = btnEl.getAttribute('data-next-status');
+      if (subId && nextStatus) {
+        window.updateFindStatus(subId, nextStatus);
+      }
+    };
+
+    window.openClueEditorModal = function () {
+      const container = document.getElementById('clueEditorFields');
+      container.innerHTML = state.clues
+        .map((clue, idx) => {
+          const stop = TOUR_STOPS[getStopIdxForSquare(idx)];
+          const currentType = normalizeInputType(state.clueInputTypes[idx]);
+          return `
+            <div class="flex flex-col gap-2.5 bg-cream p-3.5 rounded-2xl border border-sand">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <span class="text-[11px] font-bold uppercase tracking-wider text-crimson">
+                  #${idx + 1} • ${stop.code} (${stop.title})
+                </span>
+                <div class="inline-flex items-center gap-3 bg-white px-3 py-1 rounded-xl border border-sand text-xs font-semibold text-evergreen" role="radiogroup" aria-label="Input type for clue #${idx + 1}">
+                  <span class="text-[10px] font-bold uppercase tracking-wider text-stone-400">Input:</span>
+                  <label class="inline-flex items-center gap-1.5 cursor-pointer select-none">
+                    <input
+                      type="radio"
+                      name="clue_input_type_${idx}"
+                      value="picture"
+                      ${currentType === 'picture' ? 'checked' : ''}
+                      class="accent-crimson w-3.5 h-3.5 cursor-pointer"
+                    />
+                    <span>📷 Phone</span>
+                  </label>
+                  <label class="inline-flex items-center gap-1.5 cursor-pointer select-none">
+                    <input
+                      type="radio"
+                      name="clue_input_type_${idx}"
+                      value="text"
+                      ${currentType === 'text' ? 'checked' : ''}
+                      class="accent-crimson w-3.5 h-3.5 cursor-pointer"
+                    />
+                    <span>✍️ Text</span>
+                  </label>
+                </div>
+              </div>
+              <input
+                type="text"
+                data-clue-idx="${idx}"
+                value="${escapeHtml(clue)}"
+                class="w-full px-3 py-2 rounded-xl bg-white border border-sand text-xs sm:text-sm text-evergreen"
+              />
+            </div>
+          `;
+        })
+        .join('');
+      document.getElementById('clueEditorModal').classList.remove('hidden');
+    };
+
+    window.closeClueEditorModal = function () {
+      document.getElementById('clueEditorModal').classList.add('hidden');
+    };
+
+    window.saveEditedClues = async function () {
+      const inputs = document.querySelectorAll('#clueEditorFields input[data-clue-idx]');
+      const updatedClues = [...state.clues];
+      const updatedTypes = [...state.clueInputTypes];
+
+      inputs.forEach((inp) => {
+        const idx = Number(inp.getAttribute('data-clue-idx'));
+        const checkedRadio = document.querySelector(`#clueEditorFields input[name="clue_input_type_${idx}"]:checked`);
+        const radioType = checkedRadio ? normalizeInputType(checkedRadio.value) : updatedTypes[idx];
+        const parsed = parseClueTextAndMetadata(inp.value, radioType);
+        if (parsed.cleanText) {
+          updatedClues[idx] = parsed.cleanText;
+        }
+        updatedTypes[idx] = parsed.inputType;
+      });
+
+      state.clues = updatedClues;
+      state.clueInputTypes = updatedTypes;
+      saveState();
+      renderApp();
+      closeClueEditorModal();
+
+      const res = await upsertCluesToCloud(updatedClues, updatedTypes);
+      showToast(res.ok ? '15 hunt clues & input types updated in cloud!' : 'Clues saved locally (cloud sync failed).');
+    };
+
+    // =========================================================================
+    // 7. SUPABASE SETUP MODAL HANDLERS
+    // =========================================================================
+    window.openSupabaseModal = function () {
+      const { url, key } = getConfiguredSupabaseCreds();
+      document.getElementById('supabaseUrlInput').value = url;
+      document.getElementById('supabaseKeyInput').value = key;
+      document.getElementById('supabaseModal').classList.remove('hidden');
+    };
+
+    window.closeSupabaseModal = function () {
+      document.getElementById('supabaseModal').classList.add('hidden');
+    };
+
+    window.saveSupabaseConfig = async function () {
+      const url = document.getElementById('supabaseUrlInput').value.trim();
+      const key = document.getElementById('supabaseKeyInput').value.trim();
+      try {
+        localStorage.setItem(STORAGE_KEY_SB_URL, url);
+        localStorage.setItem(STORAGE_KEY_SB_KEY, key);
+      } catch (_) {}
+      window.__jingleSupabaseClient = null;
+      window.__jingleSupabaseCache = null;
+      initSupabaseClient();
+      await syncFromCloud(true);
+    };
+
+    window.testSupabaseConnection = async function () {
+      if (!supabaseClient) initSupabaseClient();
+      if (!supabaseClient) {
+        showToast('Enter a valid Supabase URL and key first.');
+        return;
+      }
+      const { error } = await supabaseClient.from(cluesTableName).select('id').limit(1);
+      if (error) {
+        showToast(`Connection failed (${error.code || 'error'}): ${error.message}`);
+      } else {
+        showToast('Supabase connection verified!');
+      }
+    };
+
+    window.copySupabaseSql = function () {
+      const sqlText = document.getElementById('supabaseSqlBlock').textContent;
+      const temp = document.createElement('textarea');
+      temp.value = sqlText;
+      document.body.appendChild(temp);
+      temp.select();
+      document.execCommand('copy');
+      document.body.removeChild(temp);
+      showToast('Setup SQL copied to clipboard.');
+    };
+
+    // =========================================================================
+    // 8. UI RENDERING & COMPACT HEADER SCROLL HANDLER
+    // =========================================================================
+    function escapeHtml(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function updateCompactHeaderOnScroll() {
+      const header = document.getElementById('mainHeader');
+      if (!header) return;
+      const y = window.scrollY || window.pageYOffset || 0;
+      header.classList.toggle('header-compact', y > 24);
+    }
+
+    function renderBuildTimestamp() {
+      const el = document.getElementById('buildTimestampLabel');
+      if (!el) return;
+      el.textContent = `Built: ${BUILD_TIMESTAMP}`;
+    }
+
+    function renderApp() {
+      renderBuildTimestamp();
+
+      const signInSec = document.getElementById('signInSection');
+      const playerSec = document.getElementById('playerSection');
+      const hostSec = document.getElementById('hostSection');
+      const hostLogoutBtn = document.getElementById('hostLogoutBtn');
+
+      if (state.hostRole) {
+        signInSec.classList.add('hidden');
+        playerSec.classList.add('hidden');
+        hostSec.classList.remove('hidden');
+        hostLogoutBtn.classList.remove('hidden');
+        renderHostDashboard();
+        return;
+      }
+
+      hostLogoutBtn.classList.add('hidden');
+
+      if (state.activeTeamId) {
+        ensureTeamExists(state.activeTeamId, state.activeTeamId);
+        signInSec.classList.add('hidden');
+        hostSec.classList.add('hidden');
+        playerSec.classList.remove('hidden');
+        renderPlayerView();
+        return;
+      }
+
+      playerSec.classList.add('hidden');
+      hostSec.classList.add('hidden');
+      signInSec.classList.remove('hidden');
+    }
+
+    function renderPlayerView() {
+      const team = state.teams[state.activeTeamId] || { id: state.activeTeamId, name: state.activeTeamId };
+      document.getElementById('activeTeamTitle').textContent = team.name;
+
+      const progress = evaluateCoupleProgress(team.id);
+      document.getElementById('playerFoundCount').textContent = progress.foundCount;
+      document.getElementById('playerVerifiedCount').textContent = progress.verifiedCount;
+      document.getElementById('playerLinesCount').textContent = progress.completedLines;
+
+      ['board', 'stops', 'rules'].forEach((t) => {
+        const btn = document.getElementById(`tabBtn${t.charAt(0).toUpperCase() + t.slice(1)}`);
+        const panel = document.getElementById(`playerTab${t.charAt(0).toUpperCase() + t.slice(1)}`);
+        const active = state.playerTab === t;
+        btn.className = active
+          ? 'px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-evergreen text-cream shadow-sm transition'
+          : 'px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold text-stone-700 hover:text-evergreen transition';
+        panel.classList.toggle('hidden', !active);
+      });
+
+      document.getElementById('boardLayoutToggleWrap').classList.toggle('hidden', state.playerTab !== 'board');
+      const desktopStopHeaders = document.getElementById('desktopStopHeaders');
+      if (desktopStopHeaders) {
+        desktopStopHeaders.className = state.boardLayout === 'grid' ? 'hidden lg:grid lg:grid-cols-5 gap-3.5' : 'hidden';
+      }
+
+      document.getElementById('layoutBtnGrid').className =
+        state.boardLayout === 'grid'
+          ? 'px-3.5 py-1.5 rounded-lg font-semibold bg-evergreen text-cream transition'
+          : 'px-3.5 py-1.5 rounded-lg font-semibold text-stone-600 hover:text-evergreen transition';
+      document.getElementById('layoutBtnList').className =
+        state.boardLayout === 'list'
+          ? 'px-3.5 py-1.5 rounded-lg font-semibold bg-evergreen text-cream transition'
+          : 'px-3.5 py-1.5 rounded-lg font-semibold text-stone-600 hover:text-evergreen transition';
+
+      renderPlayerHuntCards(team.id);
+      renderPlayerStopsTab();
+    }
+
+    function renderPlayerHuntCards(teamId) {
+      const container = document.getElementById('huntGridContainer');
+
+      if (state.boardLayout === 'list') {
+        container.className = 'space-y-5';
+        container.innerHTML = TOUR_STOPS.slice(0, 5)
+          .map((stop) => {
+            const indices = [stop.idx, stop.idx + 5, stop.idx + 10];
+            return `
+              <div class="bg-white rounded-3xl border border-sand p-5 shadow-2xs">
+                <div class="flex flex-wrap items-baseline justify-between gap-2 mb-3.5 pb-3 border-b border-sand/70">
+                  <div>
+                    <span class="text-xs font-bold uppercase tracking-wider text-crimson">${stop.code} • ${stop.time}</span>
+                    <h3 class="font-serif text-lg font-bold text-evergreen">${stop.title} — ${stop.host}</h3>
+                  </div>
+                  <span class="text-xs text-stone-500">${stop.address}</span>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+                  ${indices.map((idx) => renderSingleHuntSquare(teamId, idx, false)).join('')}
+                </div>
+              </div>
+            `;
+          })
+          .join('');
+        return;
+      }
+
+      container.className = 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5';
+      container.innerHTML = Array.from({ length: 15 }, (_, idx) => renderSingleHuntSquare(teamId, idx, true)).join('');
+    }
+
+    function renderSingleHuntSquare(teamId, idx, showStopHeader) {
+      const stop = TOUR_STOPS[getStopIdxForSquare(idx)];
+      const sub = state.submissions[`${teamId}__${idx}`];
+      const clue = state.clues[idx] || `Clue #${idx + 1}`;
+      const inputType = normalizeInputType(state.clueInputTypes[idx]);
+      const isTextMode = inputType === 'text';
+
+      let cardBorder = 'border-sand bg-white hover:border-crimson/60 hover:shadow-md';
+      let statusBadge = isTextMode
+        ? '<span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase bg-parchment text-stone-600 border border-sand">Answer</span>'
+        : '<span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase bg-parchment text-stone-600 border border-sand">Snap</span>';
+
+      if (sub) {
+        if (sub.status === 'verified') {
+          cardBorder = 'border-emerald-600 bg-emerald-50/60 shadow-xs';
+          statusBadge = '<span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase bg-emerald-600 text-white">✓ Verified</span>';
+        } else if (sub.status === 'rejected') {
+          cardBorder = 'border-crimson bg-red-50/70 shadow-xs';
+          statusBadge = isTextMode
+            ? '<span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase bg-crimson text-white">Revise</span>'
+            : '<span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase bg-crimson text-white">Retake</span>';
+        } else {
+          cardBorder = 'border-amber-400 bg-amber-50/50 shadow-xs';
+          statusBadge = '<span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase bg-amber-500 text-white">Pending</span>';
+        }
+      }
+
+      let previewBlock = '';
+      if (isTextMode) {
+        if (sub && sub.note) {
+          previewBlock = `<div class="mt-3 rounded-xl bg-parchment/90 border border-sand p-2.5 text-xs text-evergreen line-clamp-3 italic">“${escapeHtml(sub.note)}”</div>`;
+        } else {
+          previewBlock = `<div class="mt-3 pt-2 border-t border-sand/60 text-[11px] font-medium text-stone-400 group-hover:text-crimson flex items-center gap-1.5 transition">
+            <span>✍️</span>
+            <span>Tap to write your answer</span>
+          </div>`;
+        }
+      } else if (sub && sub.photoUrl) {
+        previewBlock = `<div class="mt-3 rounded-xl hunt-thumb-box border border-black/10 bg-parchment">
+          <img src="${escapeHtml(sub.photoUrl)}" alt="Proof" loading="eager" decoding="async" class="hunt-thumb-img" />
+        </div>`;
+      } else {
+        previewBlock = `<div class="mt-3 pt-2 border-t border-sand/60 text-[11px] font-medium text-stone-400 group-hover:text-crimson flex items-center gap-1.5 transition">
+          <span>📷</span>
+          <span>Tap to add photo proof</span>
+        </div>`;
+      }
+
+      return `
+        <button
+          type="button"
+          data-square-idx="${idx}"
+          onclick="openFindModal(${idx})"
+          style="touch-action: manipulation;"
+          class="text-left rounded-2xl border-2 ${cardBorder} p-4 transition flex flex-col justify-between min-h-[168px] group cursor-pointer"
+        >
+          <div>
+            <div class="flex items-center justify-between gap-1.5 mb-2.5">
+              <span class="text-[10px] font-bold uppercase tracking-wider text-crimson ${showStopHeader ? 'lg:hidden' : ''}">
+                ${showStopHeader ? `${stop.code} • ${stop.title}` : `Clue #${idx + 1}`}
+              </span>
+              <span class="hidden ${showStopHeader ? 'lg:inline' : ''} text-[10px] font-bold uppercase tracking-wider text-stone-400">
+                #${idx + 1}
+              </span>
+              ${statusBadge}
+            </div>
+            <p class="font-serif font-semibold text-sm sm:text-[15px] text-evergreen leading-snug group-hover:text-crimson transition">
+              ${escapeHtml(clue)}
+            </p>
+          </div>
+
+          ${previewBlock}
+        </button>
+      `;
+    }
+
+    function renderPlayerStopsTab() {
+      const container = document.getElementById('playerTabStops');
+      container.innerHTML = TOUR_STOPS.map((stop) => {
+        const isFinale = stop.idx === 5;
+        return `
+          <div class="${isFinale ? 'bg-evergreen text-cream border-gold/40' : 'bg-white text-evergreen border-sand'} rounded-3xl border p-6 shadow-2xs">
+            <div class="text-xs font-bold uppercase tracking-wider ${isFinale ? 'text-gold' : 'text-crimson'} mb-1.5">
+              ${stop.time} • ${stop.code}
+            </div>
+            <h3 class="font-serif text-xl font-bold mb-1">${stop.title}</h3>
+            <p class="text-sm font-medium ${isFinale ? 'text-stone-200' : 'text-stone-700'}">${stop.host}</p>
+            <p class="text-xs ${isFinale ? 'text-stone-300' : 'text-stone-500'} mt-1.5">${stop.address}</p>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderHostDashboard() {
+      const isStopHost = state.hostRole === 'STOP';
+      const hostedStop = isStopHost ? TOUR_STOPS[state.hostStopIdx] : null;
+
+      document.getElementById('hostRoleBadge').textContent = isStopHost
+        ? `Stop Host Sentinel • ${hostedStop.code}`
+        : 'Master Host Verification Dashboard';
+      document.getElementById('hostDashboardTitle').textContent = isStopHost
+        ? `${hostedStop.title} — ${hostedStop.host}`
+        : 'All Stops • Live Photo Verification';
+      document.getElementById('hostDashboardSubtitle').textContent = isStopHost
+        ? 'Review and verify photo finds spotted at your home stop.'
+        : 'Approve or flag couple photo submissions across all stops in real time.';
+
+      document.getElementById('editCluesBtn').classList.toggle('hidden', isStopHost);
+      document.getElementById('cloudSetupBtn').classList.toggle('hidden', isStopHost);
+      document.getElementById('hostStopFilterWrap').classList.toggle('hidden', isStopHost);
+      document.getElementById('hostLeaderboardCard').classList.toggle('hidden', isStopHost);
+
+      const allSubs = Object.values(state.submissions);
+      const scopedSubs = isStopHost
+        ? allSubs.filter((s) => getStopIdxForSquare(s.squareIdx) === state.hostStopIdx)
+        : allSubs;
+
+      document.getElementById('hostStatTeams').textContent = Object.keys(state.teams).length;
+      document.getElementById('hostStatPending').textContent = scopedSubs.filter((s) => s.status === 'pending').length;
+      document.getElementById('hostStatVerified').textContent = scopedSubs.filter((s) => s.status === 'verified').length;
+      document.getElementById('hostStatRejected').textContent = scopedSubs.filter((s) => s.status === 'rejected').length;
+
+      ['all', 'pending', 'verified', 'rejected'].forEach((st) => {
+        const btn = document.getElementById(`filterStatus${st.charAt(0).toUpperCase() + st.slice(1)}`);
+        btn.className =
+          state.hostStatusFilter === st
+            ? 'px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-evergreen text-cream'
+            : 'px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-parchment text-stone-700';
+      });
+
+      if (!isStopHost) {
+        const teamsList = Object.values(state.teams)
+          .map((t) => ({ ...t, ...evaluateCoupleProgress(t.id) }))
+          .sort((a, b) => b.completedLines - a.completedLines || b.verifiedCount - a.verifiedCount || b.foundCount - a.foundCount);
+
+        const lbEl = document.getElementById('hostLeaderboardList');
+        lbEl.innerHTML = teamsList.length
+          ? teamsList
+              .map(
+                (t, i) => `
+                  <div class="rounded-2xl bg-cream border border-sand p-3.5 flex items-center justify-between">
+                    <div>
+                      <div class="text-xs font-bold text-crimson">#${i + 1} • ${t.completedLines} Line${t.completedLines === 1 ? '' : 's'}</div>
+                      <div class="font-semibold text-sm text-evergreen">${escapeHtml(t.name)}</div>
+                    </div>
+                    <div class="text-right">
+                      <div class="font-serif text-lg font-bold text-emerald-700">${t.verifiedCount}/15</div>
+                      <div class="text-[10px] uppercase font-bold text-stone-500">Verified</div>
+                    </div>
+                  </div>
+                `
+              )
+              .join('')
+          : '<p class="text-xs text-stone-500">No couples registered yet.</p>';
+      }
+
+      let filtered = scopedSubs.slice();
+      if (!isStopHost && state.hostStopFilter !== 'all') {
+        filtered = filtered.filter((s) => getStopIdxForSquare(s.squareIdx) === Number(state.hostStopFilter));
+      }
+      if (state.hostStatusFilter !== 'all') {
+        filtered = filtered.filter((s) => s.status === state.hostStatusFilter);
+      }
+
+      filtered.sort((a, b) => (b.submittedAt || '').localeCompare(a.submittedAt || ''));
+
+      const feedEl = document.getElementById('hostSubmissionsFeed');
+      if (!filtered.length) {
+        feedEl.innerHTML = `
+          <div class="col-span-full bg-white rounded-3xl border border-sand p-8 text-center text-sm text-stone-500">
+            No photo submissions match the current filter yet.
+          </div>
+        `;
+        return;
+      }
+
+      feedEl.innerHTML = filtered
+        .map((sub) => {
+          const stop = TOUR_STOPS[getStopIdxForSquare(sub.squareIdx)];
+          const isTextSubmission =
+            normalizeInputType(sub.inputType || state.clueInputTypes[sub.squareIdx]) === 'text' || !sub.photoUrl;
+          const badgeClass =
+            sub.status === 'verified'
+              ? 'bg-emerald-600 text-white'
+              : sub.status === 'rejected'
+              ? 'bg-crimson text-white'
+              : 'bg-amber-500 text-white';
+
+          const mediaHeader = isTextSubmission
+            ? `<div class="bg-parchment/80 border-b border-sand p-4 pt-9 relative min-h-[124px] flex flex-col justify-center">
+                 <span class="absolute top-3 left-3 px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase bg-evergreen/10 text-evergreen">
+                   ✍️ Text Response
+                 </span>
+                 <span class="absolute top-3 right-3 px-2.5 py-1 rounded-full text-[10px] font-bold uppercase ${badgeClass} shadow-xs">
+                   ${sub.status}
+                 </span>
+                 <p class="text-sm font-medium text-evergreen bg-white rounded-2xl p-3.5 border border-sand shadow-2xs leading-relaxed">
+                   “${escapeHtml(sub.note || 'No text provided')}”
+                 </p>
+               </div>`
+            : `<div class="aspect-video bg-parchment relative overflow-hidden">
+                 <img src="${escapeHtml(sub.photoUrl)}" alt="${escapeHtml(sub.clueText)}" class="w-full h-full object-cover" />
+                 <span class="absolute top-3 right-3 px-2.5 py-1 rounded-full text-[10px] font-bold uppercase ${badgeClass} shadow-xs">
+                   ${sub.status}
+                 </span>
+               </div>`;
+
+          return `
+            <div class="bg-white rounded-3xl border border-sand overflow-hidden shadow-2xs flex flex-col justify-between">
+              <div>
+                ${mediaHeader}
+                <div class="p-4 space-y-1.5">
+                  <div class="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-crimson">
+                    <span>${escapeHtml(sub.teamName)}</span>
+                    <span>${stop.code}</span>
+                  </div>
+                  <h4 class="font-serif font-semibold text-sm text-evergreen">${escapeHtml(sub.clueText)}</h4>
+                  ${!isTextSubmission && sub.note ? `<p class="text-xs text-stone-600 italic">“${escapeHtml(sub.note)}”</p>` : ''}
+                </div>
+              </div>
+
+              <div class="px-4 pb-4 pt-2 flex items-center gap-2">
+                <button
+                  type="button"
+                  data-sub-id="${escapeHtml(sub.id)}"
+                  data-next-status="verified"
+                  onclick="handleStatusActionClick(this)"
+                  class="flex-1 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold transition"
+                >
+                  Approve
+                </button>
+                <button
+                  type="button"
+                  data-sub-id="${escapeHtml(sub.id)}"
+                  data-next-status="rejected"
+                  onclick="handleStatusActionClick(this)"
+                  class="flex-1 py-2 rounded-xl bg-parchment hover:bg-red-100 text-crimson text-xs font-semibold border border-sand transition"
+                >
+                  Reject
+                </button>
+              </div>
+            </div>
+          `;
+        })
+        .join('');
+    }
+
+    function showToast(message) {
+      const el = document.getElementById('toastBanner');
+      if (!el) return;
+      el.textContent = message;
+      el.classList.remove('hidden');
+      clearTimeout(window.__toastTimer);
+      window.__toastTimer = setTimeout(() => {
+        el.classList.add('hidden');
+      }, 3600);
+    }
+
+    // =========================================================================
+    // 9. BOOTSTRAP ON LOAD
+    // =========================================================================
+    window.addEventListener('scroll', updateCompactHeaderOnScroll, { passive: true });
+
+    window.addEventListener('DOMContentLoaded', () => {
+      try {
+        renderBuildTimestamp();
+        updateCompactHeaderOnScroll();
+        loadState();
+        renderApp();
+
+        const huntContainer = document.getElementById('huntGridContainer');
+        if (huntContainer) {
+          huntContainer.addEventListener('click', (e) => {
+            const btn = e.target.closest('button[data-square-idx]');
+            if (btn) {
+              const idx = Number(btn.getAttribute('data-square-idx'));
+              if (!Number.isNaN(idx)) {
+                window.openFindModal(idx);
+              }
+            }
+          });
+        }
+
+        initSupabaseClient();
+        syncFromCloud(false, false);
+      } catch (err) {
+        console.error('Initialization error:', err);
+      }
+    });
+  </script>
+</body>
+</html>
