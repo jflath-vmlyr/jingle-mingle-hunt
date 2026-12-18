@@ -411,7 +411,7 @@
       <div class="bg-evergreen text-cream px-6 py-4 flex items-center justify-between border-b border-gold/30 shrink-0">
         <div>
           <p id="modalStopLabel" class="text-[11px] font-bold uppercase tracking-wider text-gold">Stop 1</p>
-          <h3 id="modalClueTitle" class="font-serif text-lg font-bold">Clue Title</h3>
+          <h3 id="modalClueTitle" class="font-serif text-lg font-bold whitespace-pre-line">Clue Title</h3>
         </div>
         <button type="button" onclick="closeFindModal()" class="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-cream">✕</button>
       </div>
@@ -483,7 +483,7 @@
         <!-- Text Response / Host Note Section (Prominent when clue input_type === 'text') -->
         <div id="modalTextSection">
           <label id="findNoteLabel" for="findNoteInput" class="block text-xs font-bold uppercase tracking-wider text-stone-600 mb-1.5">Note for the Host (Optional)</label>
-          <input id="findNoteInput" type="text" maxlength="240" placeholder="Where did you spot it?" class="w-full px-3.5 py-2.5 rounded-xl bg-cream border border-sand text-sm text-evergreen focus:outline-none focus:ring-2 focus:ring-crimson/40" />
+          <textarea id="findNoteInput" rows="2" maxlength="240" placeholder="Where did you spot it?" class="w-full px-3.5 py-2.5 rounded-xl bg-cream border border-sand text-sm text-evergreen focus:outline-none focus:ring-2 focus:ring-crimson/40 resize-y"></textarea>
           <textarea
             id="findTextAnswerInput"
             rows="4"
@@ -675,7 +675,7 @@ create policy "Allow read/write hunt_clues" on public.hunt_clues for all to anon
     }
 
     function parseClueTextAndMetadata(rawText, fallbackInputType = 'picture') {
-      const str = String(rawText || '').trim();
+      const str = String(rawText || '').replace(/\r\n/g, '\n').trim();
       let detectedType = normalizeInputType(fallbackInputType);
       if (/#text\b/i.test(str)) {
         detectedType = 'text';
@@ -683,8 +683,9 @@ create policy "Allow read/write hunt_clues" on public.hunt_clues for all to anon
         detectedType = 'picture';
       }
       const cleanText = str
-        .replace(/\s*#(picture|photo|phone|text)\b/gi, '')
-        .replace(/\s{2,}/g, ' ')
+        .replace(/[ \t]*#(picture|photo|phone|text)\b/gi, '')
+        .replace(/[ \t]{2,}/g, ' ')
+        .replace(/\n{3,}/g, '\n\n')
         .trim();
       return { cleanText, inputType: detectedType };
     }
@@ -1854,12 +1855,11 @@ create policy "Allow read/write hunt_clues" on public.hunt_clues for all to anon
                   </label>
                 </div>
               </div>
-              <input
-                type="text"
+              <textarea
                 data-clue-idx="${idx}"
-                value="${escapeHtml(clue)}"
-                class="w-full px-3 py-2 rounded-xl bg-white border border-sand text-xs sm:text-sm text-evergreen"
-              />
+                rows="2"
+                class="w-full px-3 py-2 rounded-xl bg-white border border-sand text-xs sm:text-sm text-evergreen leading-snug resize-y focus:outline-none focus:ring-2 focus:ring-gold/50 focus:border-crimson"
+              >${escapeHtml(clue)}</textarea>
             </div>
           `;
         })
@@ -1872,7 +1872,7 @@ create policy "Allow read/write hunt_clues" on public.hunt_clues for all to anon
     };
 
     window.saveEditedClues = async function () {
-      const inputs = document.querySelectorAll('#clueEditorFields input[data-clue-idx]');
+      const inputs = document.querySelectorAll('#clueEditorFields textarea[data-clue-idx]');
       const updatedClues = [...state.clues];
       const updatedTypes = [...state.clueInputTypes];
 
@@ -2105,7 +2105,7 @@ create policy "Allow read/write hunt_clues" on public.hunt_clues for all to anon
       let previewBlock = '';
       if (isTextMode) {
         if (sub && sub.note) {
-          previewBlock = `<div class="mt-3 rounded-xl bg-parchment/90 border border-sand p-2.5 text-xs text-evergreen line-clamp-3 italic">“${escapeHtml(sub.note)}”</div>`;
+          previewBlock = `<div class="mt-3 rounded-xl bg-parchment/90 border border-sand p-2.5 text-xs text-evergreen line-clamp-3 italic whitespace-pre-line">“${escapeHtml(sub.note)}”</div>`;
         } else {
           previewBlock = `<div class="mt-3 pt-2 border-t border-sand/60 text-[11px] font-medium text-stone-400 group-hover:text-crimson flex items-center gap-1.5 transition">
             <span>✍️</span>
@@ -2141,7 +2141,7 @@ create policy "Allow read/write hunt_clues" on public.hunt_clues for all to anon
               </span>
               ${statusBadge}
             </div>
-            <p class="font-serif font-semibold text-sm sm:text-[15px] text-evergreen leading-snug group-hover:text-crimson transition">
+            <p class="font-serif font-semibold text-sm sm:text-[15px] text-evergreen leading-snug group-hover:text-crimson transition whitespace-pre-line">
               ${escapeHtml(clue)}
             </p>
           </div>
@@ -2271,7 +2271,7 @@ create policy "Allow read/write hunt_clues" on public.hunt_clues for all to anon
                  <span class="absolute top-3 right-3 px-2.5 py-1 rounded-full text-[10px] font-bold uppercase ${badgeClass} shadow-xs">
                    ${sub.status}
                  </span>
-                 <p class="text-sm font-medium text-evergreen bg-white rounded-2xl p-3.5 border border-sand shadow-2xs leading-relaxed">
+                 <p class="text-sm font-medium text-evergreen bg-white rounded-2xl p-3.5 border border-sand shadow-2xs leading-relaxed whitespace-pre-line">
                    “${escapeHtml(sub.note || 'No text provided')}”
                  </p>
                </div>`
@@ -2291,8 +2291,8 @@ create policy "Allow read/write hunt_clues" on public.hunt_clues for all to anon
                     <span>${escapeHtml(sub.teamName)}</span>
                     <span>${stop.code}</span>
                   </div>
-                  <h4 class="font-serif font-semibold text-sm text-evergreen">${escapeHtml(sub.clueText)}</h4>
-                  ${!isTextSubmission && sub.note ? `<p class="text-xs text-stone-600 italic">“${escapeHtml(sub.note)}”</p>` : ''}
+                  <h4 class="font-serif font-semibold text-sm text-evergreen whitespace-pre-line">${escapeHtml(sub.clueText)}</h4>
+                  ${!isTextSubmission && sub.note ? `<p class="text-xs text-stone-600 italic whitespace-pre-line">“${escapeHtml(sub.note)}”</p>` : ''}
                 </div>
               </div>
 
