@@ -2133,12 +2133,9 @@ create policy "Allow read/write hunt_clues" on public.hunt_clues for all to anon
         >
           <div>
             <div class="flex items-center justify-between gap-1.5 mb-2.5">
-              <span class="text-[10px] font-bold uppercase tracking-wider text-crimson ${showStopHeader ? 'lg:hidden' : ''}">
-                ${showStopHeader ? `${stop.code} • ${stop.title}` : `Clue #${idx + 1}`}
-              </span>
-              <span class="hidden ${showStopHeader ? 'lg:inline' : ''} text-[10px] font-bold uppercase tracking-wider text-stone-400">
-                #${idx + 1}
-              </span>
+              ${showStopHeader ? `<span class="text-[10px] font-bold uppercase tracking-wider text-crimson lg:hidden">
+                ${stop.code} • ${stop.title}
+              </span>` : '<span></span>'}
               ${statusBadge}
             </div>
             <p class="font-serif font-semibold text-sm sm:text-[15px] text-evergreen leading-snug group-hover:text-crimson transition whitespace-pre-line">
